@@ -12,25 +12,23 @@ const userSchema = new Schema<IUserDocument>(
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, "Please provide a valid email"],
       unique: true,
     },
-
     name: {
       type: String,
       required: [true, "Please provide a name"],
       trim: true,
     },
-
     password: {
       type: String,
       required: [true, "Please provide a password"],
       minlength: [6, "Password must be at least 6 characters long"],
       select: false,
     },
-
     role: {
       type: String,
       enum: Object.values(UserRole),
       default: UserRole.USER,
     },
+    refreshToken: { type: String, select: false },
   },
   { timestamps: true }
 );
@@ -47,9 +45,13 @@ userSchema.methods.comparePassword = async function (
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-const userModel: Model<IUserDocument> = mongoose.model<IUserDocument>(
-  "User",
-  userSchema
-);
+userSchema.set("toJSON", {
+  transform: (_doc, ret: any) => {
+    delete ret.password;
+    delete ret.refreshToken;
+    return ret;
+  },
+});
 
+const userModel: Model<IUserDocument> = mongoose.model<IUserDocument>("User", userSchema);
 export default userModel;

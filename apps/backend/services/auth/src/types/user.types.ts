@@ -13,8 +13,22 @@ export interface IUser {
   email: string;
   password: string;
   role: UserRole;
+  refreshToken?: string;
 }
 
 export interface IUserDocument extends IUser, Document {
   comparePassword(candidatePassword: string): Promise<boolean>;
+}
+
+export interface TokenPayload {
+  id: string;
+  role: UserRole;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: TokenPayload;
+    }
+  }
 }
