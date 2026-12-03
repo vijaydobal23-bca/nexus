@@ -8,4 +8,4 @@ const config: Config = {
   AUTH_JWT_SECRET: process.env.AUTH_JWT_SECRET!,
 };
 
-export default config;
+export default config; 
