@@ -17,5 +17,6 @@ authRouter.post("/refresh", refresh);
 authRouter.post("/logout", logout);
 authRouter.get("/me", authenticate, me);
 authRouter.post("/create-employee", identifyAdmin, createEmployee);
+authRouter.get("/user-details",)
 
 export default authRouter;
