@@ -1,7 +1,9 @@
 import app from "./src/app.ts";
+import config from "./src/config/config.ts";
+import { connectDb } from "./src/config/db.ts";
 
-const PORT = Number(process.env.PORT) || 3003;
+connectDb();
 
-app.listen(PORT, () => {
-  console.log(`Transaction server is running on http://localhost:${PORT}`);
+app.listen(config.PORT, () => {
+  console.log(`Transaction server is running on http://localhost:${config.PORT}`);
 });

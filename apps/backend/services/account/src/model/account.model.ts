@@ -111,7 +111,7 @@ accountSchema.methods.getBalance = async function (
     },
   ];
 
-  const ledgerCollection = mongoose.connection.collection("ledgers");
+  const ledgerCollection = mongoose.connection.collection("legers");
   const agg = ledgerCollection.aggregate(
     pipeline,
     session ? { session } : undefined

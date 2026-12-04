@@ -1,6 +1,28 @@
 import { Request, Response } from "express";
 import accountModel from "../model/account.model.js";
-import { UserRole } from "../types/account.types.js";
+import { IAccountDocument, UserRole } from "../types/account.types.js";
+
+async function findAuthorizedAccount(
+  req: Request,
+  res: Response
+): Promise<IAccountDocument | null> {
+  const identifier = String(req.params.identifier);
+  const account = await accountModel.findNonSystemByIdentifier(identifier);
+
+  if (!account) {
+    res.status(404).json({ message: "Account not found" });
+    return null;
+  }
+
+  const isPrivileged =
+    req.user?.role === UserRole.MANAGER || req.user?.role === UserRole.EMPLOYEE;
+  if (!isPrivileged && account.user.toString() !== req.user?.id) {
+    res.status(403).json({ message: "Forbidden" });
+    return null;
+  }
+
+  return account;
+}
 
 export const requestAccount = async (req: Request, res: Response) => {
   try {
@@ -15,14 +37,17 @@ export const requestAccount = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Account type must be SAVINGS or CURRENT" });
     }
 
-    const existingPending = await accountModel.findOne({
+    const existingAccount = await accountModel.findOne({
       user: req.user!.id,
       accountType: type,
-      status: "PENDING",
+      status: { $in: ["PENDING", "ACTIVE"] },
     });
-    if (existingPending) {
+    if (existingAccount) {
       return res.status(409).json({
-        message: "You already have a pending account creation request for this account type",
+        message:
+          existingAccount.status === "PENDING"
+            ? "You already have a pending account creation request for this account type"
+            : "You already have an active account of this type",
       });
     }
 
@@ -51,7 +76,15 @@ export const getMyAccounts = async (req: Request, res: Response) => {
     const accounts = await accountModel
       .find({ user: req.user!.id })
       .sort({ createdAt: -1 });
-    return res.status(200).json({ accounts });
+
+    const accountsWithBalance = await Promise.all(
+      accounts.map(async (account) => ({
+        ...account.toObject(),
+        balance: account.status === "ACTIVE" ? await account.getBalance() : 0,
+      }))
+    );
+
+    return res.status(200).json({ accounts: accountsWithBalance });
   } catch {
     return res.status(500).json({ message: "Internal server error" });
   }
@@ -59,20 +92,21 @@ export const getMyAccounts = async (req: Request, res: Response) => {
 
 export const getAccountByIdentifier = async (req: Request, res: Response) => {
   try {
-    const identifier = String(req.params.identifier);
-    const account = await accountModel.findNonSystemByIdentifier(identifier);
-
-    if (!account) {
-      return res.status(404).json({ message: "Account not found" });
-    }
-
-    const isPrivileged =
-      req.user?.role === UserRole.MANAGER || req.user?.role === UserRole.EMPLOYEE;
-    if (!isPrivileged && account.user.toString() !== req.user?.id) {
-      return res.status(403).json({ message: "Forbidden" });
-    }
-
+    const account = await findAuthorizedAccount(req, res);
+    if (!account) return;
     return res.status(200).json({ account });
+  } catch {
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const getAccountBalance = async (req: Request, res: Response) => {
+  try {
+    const account = await findAuthorizedAccount(req, res);
+    if (!account) return;
+
+    const balance = await account.getBalance();
+    return res.status(200).json({ accountId: account._id, balance });
   } catch {
     return res.status(500).json({ message: "Internal server error" });
   }

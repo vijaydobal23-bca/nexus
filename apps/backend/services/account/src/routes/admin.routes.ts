@@ -3,15 +3,22 @@ import {
   getAccountRequests,
   approveAccountRequest,
   rejectAccountRequest,
+  initSystemAccount,
 } from "../controllers/admin.controller.js";
-import { authenticate, identifyAdmin } from "../middlewares/auth.middleware.js";
+import { authenticate, authorize, identifyAdmin } from "../middlewares/auth.middleware.js";
+import { UserRole } from "../types/account.types.js";
 
 const adminRouter = Router();
 
-adminRouter.use(authenticate, identifyAdmin);
+adminRouter.use(authenticate);
 
-adminRouter.get("/requests", getAccountRequests);
-adminRouter.patch("/requests/:id/approve", approveAccountRequest);
-adminRouter.patch("/requests/:id/reject", rejectAccountRequest);
+adminRouter.post("/system-account", identifyAdmin, initSystemAccount);
+adminRouter.get(
+  "/requests",
+  authorize(UserRole.MANAGER, UserRole.EMPLOYEE),
+  getAccountRequests
+);
+adminRouter.patch("/requests/:id/approve", identifyAdmin, approveAccountRequest);
+adminRouter.patch("/requests/:id/reject", identifyAdmin, rejectAccountRequest);
 
 export default adminRouter;

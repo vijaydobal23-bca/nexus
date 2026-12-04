@@ -130,3 +130,38 @@ export const rejectAccountRequest = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Internal server error" });
   }
 };
+
+export const initSystemAccount = async (req: Request, res: Response) => {
+  if (req.user?.role !== UserRole.MANAGER) {
+    return res.status(403).json({
+      message: "Forbidden: only admin can initialize the system vault account",
+    });
+  }
+
+  try {
+    const existing = await accountModel.findOne({ systemAccount: true });
+    if (existing) {
+      return res.status(200).json({
+        message: "System vault account already initialized",
+        account: existing,
+      });
+    }
+
+    const systemAccount = await accountModel.create({
+      user: new mongoose.Types.ObjectId(req.user.id),
+      picture: req.body?.picture || "system-vault",
+      accountType: "CURRENT",
+      status: "ACTIVE",
+      systemAccount: true,
+      approvedBy: new mongoose.Types.ObjectId(req.user.id),
+      approvedAt: new Date(),
+    });
+
+    return res.status(201).json({
+      message: "System vault account initialized successfully",
+      account: systemAccount,
+    });
+  } catch {
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
