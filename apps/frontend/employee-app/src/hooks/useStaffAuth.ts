@@ -1,7 +1,8 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StaffAuthContext } from "../store/StaffAuthContext";
 import { adminApi } from "../services/admin.api";
-import { AccountRecord, AuditLogEntry, StaffUser } from "../types";
+import { queryKeys } from "../lib/queryClient";
 
 export function useStaffAuth() {
   const ctx = useContext(StaffAuthContext);
@@ -9,38 +10,60 @@ export function useStaffAuth() {
   return ctx;
 }
 
-export function usePortalData() {
+/** One page of the account-request queue, filtered by status on the server. */
+export function useAccountRequests(status: string, page = 1, limit = 20) {
+  return useQuery({
+    queryKey: queryKeys.requestList(status, page, limit),
+    queryFn: () => adminApi.getAccountRequests(status, page, limit),
+    // Keep showing the current page while the next one loads.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Request counts per status (one aggregation instead of downloading every request). */
+export function useAccountRequestStats() {
+  return useQuery({ queryKey: queryKeys.requestStats, queryFn: adminApi.getAccountRequestStats });
+}
+
+export function useEmployees() {
   const { isAdmin } = useStaffAuth();
-  const [requests, setRequests] = useState<AccountRecord[]>([]);
-  const [employees, setEmployees] = useState<StaffUser[]>([]);
-  const [users, setUsers] = useState<StaffUser[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  return useQuery({
+    queryKey: queryKeys.employees,
+    queryFn: () => adminApi.getEmployees(),
+    enabled: isAdmin,
+  });
+}
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const reqs = await adminApi.getAccountRequests("ALL");
-      setRequests(reqs);
+export function useUsers() {
+  const { isAdmin } = useStaffAuth();
+  return useQuery({
+    queryKey: queryKeys.users,
+    queryFn: () => adminApi.getUsers(),
+    enabled: isAdmin,
+  });
+}
 
-      if (isAdmin) {
-        const [empList, userList, logs] = await Promise.all([
-          adminApi.getEmployees().catch(() => []),
-          adminApi.getUsers().catch(() => []),
-          adminApi.getAuditLogs().catch(() => []),
-        ]);
-        setEmployees(empList);
-        setUsers(userList);
-        setAuditLogs(logs);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [isAdmin]);
+/** Audit trail, newest first, loaded page by page with a server cursor. */
+export function useAuditLogs(pageSize = 50) {
+  const { isAdmin } = useStaffAuth();
+  return useInfiniteQuery({
+    queryKey: queryKeys.auditLogs,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => adminApi.getAuditLogs(pageParam, pageSize),
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    enabled: isAdmin,
+  });
+}
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  return { requests, employees, users, auditLogs, loading, reload };
+/** Refetch everything a staff action can change (requests, staff, audit trail). */
+export function useRefreshPortal() {
+  const client = useQueryClient();
+  return useCallback(async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.requests }),
+      client.invalidateQueries({ queryKey: queryKeys.employees }),
+      client.invalidateQueries({ queryKey: queryKeys.users }),
+      client.invalidateQueries({ queryKey: queryKeys.auditLogs }),
+    ]);
+  }, [client]);
 }

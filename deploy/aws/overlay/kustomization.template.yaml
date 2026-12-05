@@ -1,0 +1,72 @@
+# AWS overlay template. deploy/aws/deploy.sh renders it to kustomization.yaml
+# (git-ignored: it contains the account's registry address) by replacing:
+#   __REGISTRY__  <account>.dkr.ecr.<region>.amazonaws.com
+#   __TAG__       image tag pushed to ECR
+#   __HOST__      <load-balancer-ip>.nip.io
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../k8s
+  - cluster-issuer.yaml
+  - acme-network-policy.yaml
+
+images:
+  - { name: nexus/api-gateway, newName: __REGISTRY__/nexus/api-gateway, newTag: __TAG__ }
+  - { name: nexus/auth-service, newName: __REGISTRY__/nexus/auth-service, newTag: __TAG__ }
+  - { name: nexus/account-service, newName: __REGISTRY__/nexus/account-service, newTag: __TAG__ }
+  - { name: nexus/transaction-service, newName: __REGISTRY__/nexus/transaction-service, newTag: __TAG__ }
+  - { name: nexus/admin-service, newName: __REGISTRY__/nexus/admin-service, newTag: __TAG__ }
+  - { name: nexus/customer-app, newName: __REGISTRY__/nexus/customer-app, newTag: __TAG__ }
+  - { name: nexus/employee-app, newName: __REGISTRY__/nexus/employee-app, newTag: __TAG__ }
+
+patches:
+  # Minimal footprint: one replica of everything (a t3.medium holds 17 pods).
+  - target: { kind: Deployment }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
+  # No domain: <ip>.nip.io resolves to the load balancer's IP.
+  - target: { kind: Ingress, name: nexus-ingress }
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: __HOST__
+      - op: replace
+        path: /spec/rules/1/host
+        value: employee.__HOST__
+      # HTTPS: cert-manager obtains a Let's Encrypt certificate for both hosts;
+      # ingress-nginx redirects HTTP to HTTPS.
+      - op: add
+        path: /metadata/annotations/cert-manager.io~1cluster-issuer
+        value: letsencrypt-prod
+      - op: add
+        path: /metadata/annotations/nginx.ingress.kubernetes.io~1force-ssl-redirect
+        value: "true"
+      - op: add
+        path: /spec/tls
+        value:
+          - hosts: [__HOST__, employee.__HOST__]
+            secretName: nexus-tls
+  # Auth cookies now travel over HTTPS only: mark them Secure.
+  - target: { kind: Deployment, name: auth-service }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: COOKIE_SECURE, value: "true" }
+  # ingress-nginx runs on the node's network (accounts without load balancers),
+  # so its traffic comes from the node IP (VPC range), not from a pod.
+  - target: { kind: NetworkPolicy, name: allow-ingress-controller }
+    patch: |-
+      - op: add
+        path: /spec/ingress/0/from/-
+        value: { ipBlock: { cidr: 192.168.0.0/16 } }

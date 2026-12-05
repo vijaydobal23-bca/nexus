@@ -1,0 +1,131 @@
+# Zero-trust networking inside the namespace: deny all inbound traffic, then
+# allow only the paths the application uses. A compromised pod can no longer
+# call services it has no business talking to (e.g. a frontend pod calling the
+# transaction service directly, bypassing the gateway).
+# Egress is left open: services need MongoDB Atlas, DNS and Redis/RabbitMQ.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: nexus
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+# Internet -> ingress-nginx -> gateway and the two web apps.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller
+  namespace: nexus
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [api-gateway, customer-app, employee-app] }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - { protocol: TCP, port: 3000 }
+        - { protocol: TCP, port: 8080 }
+---
+# The web apps' nginx can also proxy /api to the gateway.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-from-web
+  namespace: nexus
+spec:
+  podSelector:
+    matchLabels:
+      app: api-gateway
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [customer-app, employee-app] }
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+# Gateway -> every service; admin -> the services it orchestrates.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-from-gateway-and-admin
+  namespace: nexus
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [auth-service, account-service, transaction-service] }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [api-gateway, admin-service] }
+      ports:
+        - { protocol: TCP, port: 3001 }
+        - { protocol: TCP, port: 3002 }
+        - { protocol: TCP, port: 3003 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-from-gateway
+  namespace: nexus
+spec:
+  podSelector:
+    matchLabels:
+      app: admin-service
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - { protocol: TCP, port: 3005 }
+---
+# Redis: only the backend (cache and rate limiting).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-from-backend
+  namespace: nexus
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [api-gateway, auth-service, account-service, transaction-service, admin-service]
+      ports:
+        - { protocol: TCP, port: 6379 }
+---
+# RabbitMQ: only the services that publish or consume events.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-rabbitmq-from-producers
+  namespace: nexus
+spec:
+  podSelector:
+    matchLabels:
+      app: rabbitmq
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [transaction-service, admin-service] }
+      ports:
+        - { protocol: TCP, port: 5672 }

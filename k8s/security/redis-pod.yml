@@ -1,0 +1,36 @@
+# Pod hardening (JSON6902 patch, applied by kustomization.yaml):
+# non-root, read-only root filesystem, no privilege escalation, no Linux
+# capabilities, default seccomp profile, no Kubernetes API token in the pod.
+# The only writable path is an in-memory /data.
+- op: add
+  path: /spec/template/spec/automountServiceAccountToken
+  value: false
+- op: add
+  path: /spec/template/spec/securityContext
+  value:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+- op: add
+  path: /spec/template/spec/containers/0/securityContext
+  value:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    privileged: false
+    capabilities:
+      drop: ["ALL"]
+- op: add
+  path: /spec/template/spec/volumes
+  value:
+    - name: tmp
+      emptyDir:
+        medium: Memory
+        sizeLimit: 64Mi
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts
+  value:
+    - name: tmp
+      mountPath: /data

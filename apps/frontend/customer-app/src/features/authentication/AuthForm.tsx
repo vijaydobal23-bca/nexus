@@ -112,10 +112,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={mode === "register" ? 8 : undefined}
+                maxLength={72}
+                pattern={mode === "register" ? "(?=.*[A-Za-z])(?=.*\\d).{8,72}" : undefined}
+                title={mode === "register" ? "8-72 characters with at least one letter and one number" : undefined}
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
+                placeholder={mode === "register" ? "8+ characters, a letter and a number" : "Your password"}
                 className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D8D0E2] text-sm focus:outline-none focus:ring-2 focus:ring-[#5F259F]"
               />
             </div>

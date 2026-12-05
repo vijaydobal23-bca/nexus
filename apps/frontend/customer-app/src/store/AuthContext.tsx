@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useEffect, useState } from "react";
 import { authApi, LoginPayload, RegisterPayload } from "../services/auth.api";
 import { User } from "../types";
+import { queryClient } from "../lib/queryClient";
 
 interface AuthContextValue {
   user: User | null;
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (payload: LoginPayload) => {
     const data = await authApi.login(payload);
+    queryClient.clear();
     setUser(data.user);
     return data.user;
   };
@@ -46,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      queryClient.clear();
       setUser(null);
     }
   };

@@ -1,49 +1,49 @@
 import React from "react";
 import { Activity, ClipboardCheck, ShieldCheck, UserCog } from "lucide-react";
 import { PanelCard } from "../../components/StatusPill";
-import { useStaffAuth } from "../../hooks/useStaffAuth";
-import { AccountRecord, AuditLogEntry, StaffUser } from "../../types";
+import {
+  useAccountRequestStats,
+  useAuditLogs,
+  useEmployees,
+  useRefreshPortal,
+  useStaffAuth,
+} from "../../hooks/useStaffAuth";
 import { AccountRequestsPanel } from "../account-management/AccountRequestsPanel";
 import { UpsertEmployeeCard } from "../customer-management/EmployeeManagerPanel";
 import { CashDepositPanel } from "../deposits/CashDepositPanel";
 
-export function StaffDashboard({
-  requests,
-  employees,
-  auditLogs,
-  onRefresh,
-}: {
-  requests: AccountRecord[];
-  employees: StaffUser[];
-  auditLogs: AuditLogEntry[];
-  onRefresh: () => Promise<void>;
-}) {
+export function StaffDashboard() {
   const { isAdmin } = useStaffAuth();
-  const pendingCount = requests.filter((r) => r.status === "PENDING").length;
-  const activeAccountsCount = requests.filter((r) => r.status === "ACTIVE").length;
+  const onRefresh = useRefreshPortal();
+  const stats = useAccountRequestStats();
+  const employees = useEmployees();
+  const auditLogs = useAuditLogs();
+  const count = (value: number | undefined) => (value === undefined ? "…" : String(value));
+  const pendingCount = count(stats.data?.PENDING);
+  const activeAccountsCount = count(stats.data?.ACTIVE);
 
   const kpis = [
     {
       label: "Pending Account Requests",
-      value: String(pendingCount),
+      value: pendingCount,
       sub: "Awaiting KYC approval",
       icon: ClipboardCheck,
     },
     {
       label: "Active Customer Accounts",
-      value: String(activeAccountsCount),
+      value: activeAccountsCount,
       sub: "Approved & operational",
       icon: ShieldCheck,
     },
     {
       label: "Active Employees",
-      value: isAdmin ? String(employees.length) : "Staff View",
+      value: isAdmin ? count(employees.data?.total) : "Staff View",
       sub: "Branch & admin team",
       icon: UserCog,
     },
     {
       label: "Audit Events (RabbitMQ)",
-      value: isAdmin ? String(auditLogs.length) : "Live",
+      value: isAdmin ? count(auditLogs.data?.pages[0]?.total) : "Live",
       sub: "System vault operational",
       icon: Activity,
     },
@@ -74,7 +74,7 @@ export function StaffDashboard({
       {/* 2-Column Main Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-8">
-          <AccountRequestsPanel requests={requests} onRefresh={onRefresh} compact />
+          <AccountRequestsPanel compact />
         </div>
         <div className="xl:col-span-4 space-y-6">
           {isAdmin && <UpsertEmployeeCard onSaved={onRefresh} />}

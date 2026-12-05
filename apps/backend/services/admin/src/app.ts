@@ -1,6 +1,6 @@
 import express from "express";
 import cookieParser from "cookie-parser";
-import { createServiceApp, finalizeServiceApp, mongoHealthCheck } from "@nexus/common";
+import { createServiceApp, finalizeServiceApp, mongoHealthCheck , bodyParsers } from "@nexus/common";
 import { broker } from "./messaging/rabbitmq.js";
 import { SERVICE_NAME, logger } from "./platform.js";
 import adminRouter from "./routes/admin.routes.js";
@@ -14,8 +14,7 @@ const app = createServiceApp({
 });
 
 app.use(cookieParser());
-app.use(express.json({ limit: "100kb" }));
-app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+app.use(...bodyParsers("100kb"));
 
 app.get("/", (_req, res) => {
   res.send("Admin & Employee Service Running");

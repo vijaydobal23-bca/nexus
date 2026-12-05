@@ -23,3 +23,10 @@ data:
   # Delay + 20s drain must stay below terminationGracePeriodSeconds (30s).
   SHUTDOWN_DELAY_MS: "5000"
   LOG_LEVEL: "info"
+  # Cache + shared rate limiting (see redis.yml). Services work without it.
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  REDIS_TLS: "false"
+  # Gateway rate limits per client IP per minute.
+  RATE_LIMIT_PER_MIN: "300"
+  AUTH_RATE_LIMIT_PER_MIN: "20"

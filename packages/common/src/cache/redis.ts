@@ -227,6 +227,35 @@ class Cache {
   }
 
   /**
+   * Increments a counter that expires ttlSeconds after its first increment.
+   * Returns null when Redis is unavailable (callers fail open).
+   */
+  async increment(key: string, ttlSeconds: number): Promise<number | null> {
+    if (!this.enabled) return null;
+    try {
+      const [count] = (await this.redis!.eval(
+        RATE_LIMIT_SCRIPT,
+        1,
+        this.key(key),
+        String(ttlSeconds * 1000)
+      )) as [number, number];
+      return count;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Reads a counter written by increment(); 0 when absent or Redis is down. */
+  async count(key: string): Promise<number> {
+    if (!this.enabled) return 0;
+    try {
+      return Number(await this.redis!.get(this.key(key))) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
    * Fixed-window rate limit shared by every replica. Returns null when Redis is
    * unavailable: callers must then allow the request (fail open).
    */

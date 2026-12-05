@@ -62,6 +62,20 @@ Resume point for multi-session work. Update after every phase.
 - The local `transaction/.env` has no `RABBIT_URL`: transaction events accumulate in its outbox locally until one is added.
 - Rolling-upgrade note: while old admin pods still run, their old-format events reach `nexus.admin.audit` and are dead-lettered as invalid envelopes (audit rows for those few actions are missing).
 
+## Performance pass (2026-12-05, outside the phase plan)
+**Delivered**
+- `@nexus/common`: Redis cache (`src/cache/redis.ts`, ioredis; fail-open, 500 ms command timeout, no offline queue, single-flight, version-namespace invalidation, Redis fixed-window rate limiter, non-critical readiness check) and shared keys/TTLs/invalidation helpers (`src/cache/keys.ts`); pagination helpers (`src/http/pagination.ts`, offset + `_id` keyset cursor); optional gzip in `createServiceApp` (`compress`, gateway only).
+- Gateway: Redis rate limiting (`src/rateLimit.ts`), gzip, `Cache-Control: no-store` on `/api`.
+- Services: cursor-paged + cached history (transaction), cached account list and display balances (account), paged + cached request queue and new `/requests/stats` (account, proxied by admin), cached user/employee lists (auth), cursor-paged audit logs (admin). Invalidation after every posting, account decision and user change.
+- Indexes: transactions `{fromAccount:1,_id:-1}` + `{toAccount:1,_id:-1}` (replace single-field ones); ledger covering `{account:1,type:1,amount:1}` (replaces `account`); accounts `{status:1,createdAt:-1}`, `{createdAt:-1}`; users `{role,status,createdAt}`, `{role,createdAt}`, `{createdAt}`. Mongoose creates new indexes at startup but does **not** drop the old single-field ones in Atlas; drop them by hand once the new ones are built.
+- Frontends: TanStack Query v5 (stale-while-revalidate, targeted invalidation, cache cleared on login/logout); "Load more" history and audit trail; paged request queue; dashboard KPIs from `/stats` and server totals; vendor chunk splitting; nginx gzip + immutable `/assets` caching.
+- k8s: in-cluster `redis.yml` (cache only, 128 MB LRU, no persistence), `REDIS_*` + rate-limit keys in the ConfigMap, `REDIS_PASSWORD` in `nexus-secrets`.
+- Docs: "Pagination, caching and rate limiting" section in `docs/API_DOCUMENTATION.md`.
+
+**Verified**: `npm run typecheck` clean; `npm test` 34/34 (new: pagination, cache fail-open); live checks against a local Redis (single-flight, hit, version bump, balance delete, rate limit); both frontends typecheck and build.
+
+**Open**: the Redis Cloud host given by the user (`*.db.redis.io`) does not resolve (NXDOMAIN on 8.8.8.8 and 1.1.1.1); its credentials are in the local `.env` files only. Its password was shared in chat and should be rotated.
+
 ## Decisions log
 Confirmed by the user on 2026-12-04:
 - **D1/D2/D4:** the ledger stays **inside the transaction service** (no separate Ledger service). It keeps stored balances and does one local Mongo transaction per posting. The account service stops reading the ledger.

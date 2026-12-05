@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 import { cache } from "@nexus/common";
 
 /**
- * Edge rate limiting, shared by all gateway replicas through Redis.
+ * Edge rate limiting + slow-down, shared by all gateway replicas through Redis.
  * Fails open: when Redis is unavailable, requests are not limited.
  *
  *   RATE_LIMIT_PER_MIN       general API budget per client IP (default 300)
@@ -36,6 +36,14 @@ export function rateLimit(): RequestHandler {
         message: "Too many requests, please slow down",
         error: { code: "RATE_LIMITED", message: "Too many requests, please slow down" },
       });
+    }
+    // Speed bump: past 60% of the budget, each request waits a little longer
+    // (100 ms per extra request, max 2 s). Slows scripted abuse well before the
+    // hard limit while normal users never notice.
+    const used = result.limit - result.remaining;
+    const delayAfter = Math.floor(result.limit * 0.6);
+    if (used > delayAfter) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(2000, (used - delayAfter) * 100)));
     }
     return next();
   };

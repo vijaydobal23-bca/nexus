@@ -8,7 +8,7 @@ import { createServiceApp, finalizeServiceApp } from "../../src/http/app.ts";
 import { UserRole } from "../../src/types.ts";
 import { listen, memoryLogger } from "./helpers.ts";
 
-const SECRET = "test-secret-value";
+const SECRET = "test-secret-value-that-is-long-enough-32";
 const { publicKey, privateKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
   publicKeyEncoding: { type: "spki", format: "pem" },

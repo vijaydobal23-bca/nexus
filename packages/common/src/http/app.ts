@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from "./errorHandler.js";
 import { healthRouter, type HealthCheck } from "./health.js";
 import { initMetrics, metricsHandler, metricsMiddleware } from "./metrics.js";
 import { requestLogger } from "./requestLogger.js";
+import { applySecurity } from "./security.js";
 
 export interface ServiceAppOptions {
   service: string;
@@ -36,6 +37,8 @@ export function createServiceApp(options: ServiceAppOptions): Express {
   app.disable("x-powered-by");
   // Behind the ingress / gateway: trust one proxy hop for req.ip and req.protocol.
   app.set("trust proxy", 1);
+  // Secure headers and pollution-safe query parsing for every service.
+  applySecurity(app);
 
   if (options.compress) app.use(compression({ threshold: 1024 }));
   app.use(correlationMiddleware());

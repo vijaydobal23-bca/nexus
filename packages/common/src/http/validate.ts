@@ -43,7 +43,9 @@ export function validate(schemas: ValidationSchemas) {
     }
 
     if (issues.length > 0) {
-      return next(new ValidationError("Request validation failed", issues));
+      const first = issues[0];
+      const message = first?.message ? `${first.path.replace(/^(body|query|params).?/, "") || "request"}: ${first.message}` : "Request validation failed";
+      return next(new ValidationError(message, issues));
     }
     return next();
   };

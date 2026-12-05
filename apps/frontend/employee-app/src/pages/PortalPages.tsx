@@ -7,35 +7,29 @@ import { CustomerLookupPanel } from "../features/customer-management/CustomerLoo
 import { CashDepositPanel } from "../features/deposits/CashDepositPanel";
 import { WithdrawalsPanel } from "../features/withdrawals/WithdrawalsPanel";
 import { AuditTransactionsPanel } from "../features/transactions/AuditTransactionsPanel";
-import { usePortalData } from "../hooks/useStaffAuth";
+import { useAuditLogs, useEmployees, useRefreshPortal, useUsers } from "../hooks/useStaffAuth";
+
+function Loading({ text }: { text: string }) {
+  return <div className="p-6 text-sm text-[#7C7483]">{text}</div>;
+}
 
 export function StaffLoginPage() {
   return <StaffLoginForm />;
 }
 
 export function OverviewPage() {
-  const { requests, employees, auditLogs, loading, reload } = usePortalData();
-  if (loading) return <div className="p-6 text-sm text-[#7C7483]">Loading portal...</div>;
-  return (
-    <StaffDashboard
-      requests={requests}
-      employees={employees}
-      auditLogs={auditLogs}
-      onRefresh={reload}
-    />
-  );
+  return <StaffDashboard />;
 }
 
 export function AccountRequestsPage() {
-  const { requests, loading, reload } = usePortalData();
-  if (loading) return <div className="p-6 text-sm text-[#7C7483]">Loading requests...</div>;
-  return <AccountRequestsPanel requests={requests} onRefresh={reload} />;
+  return <AccountRequestsPanel />;
 }
 
 export function EmployeesPage() {
-  const { employees, loading, reload } = usePortalData();
-  if (loading) return <div className="p-6 text-sm text-[#7C7483]">Loading employees...</div>;
-  return <EmployeeManagementPanel employees={employees} onRefresh={reload} />;
+  const employees = useEmployees();
+  const refresh = useRefreshPortal();
+  if (employees.isPending && employees.fetchStatus !== "idle") return <Loading text="Loading employees..." />;
+  return <EmployeeManagementPanel employees={employees.data?.employees ?? []} onRefresh={refresh} />;
 }
 
 export function DepositsPage() {
@@ -51,13 +45,20 @@ export function WithdrawalsPage() {
 }
 
 export function CustomersPage() {
-  const { users, loading } = usePortalData();
-  if (loading) return <div className="p-6 text-sm text-[#7C7483]">Loading customers...</div>;
-  return <CustomerLookupPanel users={users} />;
+  const users = useUsers();
+  if (users.isPending && users.fetchStatus !== "idle") return <Loading text="Loading customers..." />;
+  return <CustomerLookupPanel users={users.data?.users ?? []} />;
 }
 
 export function AuditTransactionsPage() {
-  const { auditLogs, loading } = usePortalData();
-  if (loading) return <div className="p-6 text-sm text-[#7C7483]">Loading audit trail...</div>;
-  return <AuditTransactionsPanel logs={auditLogs} />;
+  const audit = useAuditLogs();
+  if (audit.isPending && audit.fetchStatus !== "idle") return <Loading text="Loading audit trail..." />;
+  return (
+    <AuditTransactionsPanel
+      logs={audit.data?.pages.flatMap((page) => page.logs) ?? []}
+      hasMore={Boolean(audit.hasNextPage)}
+      loadingMore={audit.isFetchingNextPage}
+      onLoadMore={() => void audit.fetchNextPage()}
+    />
+  );
 }

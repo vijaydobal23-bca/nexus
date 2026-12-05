@@ -65,10 +65,14 @@ export function UpsertEmployeeCard({ onSaved }: { onSaved: () => Promise<void> }
         <input
           type="password"
           required
-          minLength={6}
+          minLength={8}
+          maxLength={72}
+          pattern={"(?=.*[A-Za-z])(?=.*\\d).{8,72}"}
+          title="8-72 characters with at least one letter and one number"
+          autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password (min 6 chars)"
+          placeholder="Password (8+ chars, a letter and a number)"
           className="w-full h-10 px-3 rounded-xl border border-[#D8D0E2] text-sm focus:outline-none focus:ring-2 focus:ring-[#5F259F]"
         />
         <select

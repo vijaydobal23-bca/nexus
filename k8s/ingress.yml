@@ -4,7 +4,13 @@ metadata:
   name: nexus-ingress
   namespace: nexus
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # Matches the gateway body cap; larger requests are refused at the edge.
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # Per-client-IP limits at the ingress (first line of defence against floods;
+    # the gateway applies the finer per-route limits).
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
 spec:

@@ -22,6 +22,43 @@ spec:
           ports:
             - containerPort: 3000
           env:
+            # Verifies access tokens at the edge (the services verify them again).
+            - name: ACCESS_TOKEN_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: ACCESS_TOKEN_SECRET_KEY
+            - name: RATE_LIMIT_PER_MIN
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: RATE_LIMIT_PER_MIN
+            - name: AUTH_RATE_LIMIT_PER_MIN
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: AUTH_RATE_LIMIT_PER_MIN
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: REDIS_PORT
+            - name: REDIS_TLS
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: REDIS_TLS
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: REDIS_PASSWORD
+                  optional: true
             - name: SHUTDOWN_DELAY_MS
               valueFrom:
                 configMapKeyRef:

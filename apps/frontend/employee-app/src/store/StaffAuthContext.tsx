@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useEffect, useState } from "react";
 import { authApi } from "../services/auth.api";
 import { StaffUser } from "../types";
+import { queryClient } from "../lib/queryClient";
 
 interface StaffAuthContextValue {
   user: StaffUser | null;
@@ -37,6 +38,7 @@ export function StaffAuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (payload: { email: string; password: string }) => {
     const staff = await authApi.login(payload);
+    queryClient.clear();
     setUser(staff);
     return staff;
   };
@@ -45,6 +47,7 @@ export function StaffAuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      queryClient.clear();
       setUser(null);
     }
   };

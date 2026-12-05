@@ -18,7 +18,7 @@ export const authApi = {
     return data;
   },
 
-  async login(payload: LoginPayload): Promise<{ message: string; accessToken: string; user: User }> {
+  async login(payload: LoginPayload): Promise<{ message: string; user: User }> {
     const { data } = await apiClient.post("/auth/login", payload);
     return data;
   },

@@ -3,17 +3,35 @@ import { useSearchParams } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Search } from "lucide-react";
 import { Card, StatusBadge } from "../../components/StatusBadge";
 import { BankTransaction } from "../../types";
+import { TransactionDirection } from "../../services/payment.api";
 import { formatDateTime, formatINR } from "../../utils/format";
 
-export function TransactionsTable({ transactions }: { transactions: BankTransaction[] }) {
+interface TransactionsTableProps {
+  transactions: BankTransaction[];
+  loading?: boolean;
+  direction: TransactionDirection;
+  onDirectionChange: (direction: TransactionDirection) => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}
+
+export function TransactionsTable({
+  transactions,
+  loading = false,
+  direction,
+  onDirectionChange,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: TransactionsTableProps) {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") || "");
-  const [filter, setFilter] = useState<"ALL" | "CREDIT" | "DEBIT">("ALL");
 
+  // CREDIT/DEBIT is filtered by the server; the search box filters the loaded pages.
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return transactions.filter((txn) => {
-      if (filter !== "ALL" && txn.direction !== filter) return false;
       if (!q) return true;
       return (
         (txn.transactionId || "").toLowerCase().includes(q) ||
@@ -21,7 +39,7 @@ export function TransactionsTable({ transactions }: { transactions: BankTransact
         txn.type.toLowerCase().includes(q)
       );
     });
-  }, [transactions, query, filter]);
+  }, [transactions, query]);
 
   return (
     <Card className="p-6">
@@ -42,9 +60,9 @@ export function TransactionsTable({ transactions }: { transactions: BankTransact
             <button
               key={tab}
               type="button"
-              onClick={() => setFilter(tab)}
+              onClick={() => onDirectionChange(tab)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                filter === tab
+                direction === tab
                   ? "bg-[#5F259F] text-white"
                   : "bg-[#F3EDF9] text-[#5F259F] hover:bg-[#E7DBF6]"
               }`}
@@ -55,7 +73,9 @@ export function TransactionsTable({ transactions }: { transactions: BankTransact
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <p className="py-12 text-center text-sm text-[#7C7483]">Loading transactions...</p>
+      ) : filtered.length === 0 ? (
         <p className="py-12 text-center text-sm text-[#7C7483]">
           No matching transactions found.
         </p>
@@ -107,6 +127,19 @@ export function TransactionsTable({ transactions }: { transactions: BankTransact
               </div>
             );
           })}
+        </div>
+      )}
+
+      {hasMore && !loading && (
+        <div className="pt-5 flex justify-center">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#F3EDF9] text-[#5F259F] hover:bg-[#E7DBF6] disabled:opacity-60"
+          >
+            {loadingMore ? "Loading..." : "Load older transactions"}
+          </button>
         </div>
       )}
     </Card>

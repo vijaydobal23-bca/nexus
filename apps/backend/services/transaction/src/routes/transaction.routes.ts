@@ -1,34 +1,40 @@
 import { Router } from "express";
+import { validate } from "@nexus/common";
 import {
   createTransaction,
   createInitialFundsTransaction,
   getMyTransactionsController,
   getTransactionById,
 } from "../controllers/transaction.controller.js";
+import { authenticate, identifyStaff, identifyUser } from "../middlewares/auth.middleware.js";
 import {
-  authenticate,
-  identifyStaff,
-  identifyUser,
-} from "../middlewares/auth.middleware.js";
+  depositSchema,
+  historyQuery,
+  transactionIdParam,
+  transferSchema,
+} from "../validation/transaction.schemas.js";
 
 const transactionRouter = Router();
 
-transactionRouter.post("/", authenticate, identifyUser, createTransaction);
-transactionRouter.post("/transfer", authenticate, identifyUser, createTransaction);
+// Every route needs a valid access token.
+transactionRouter.use(authenticate);
+
+// Customers move money from their own accounts (ownership checked in the controller).
+transactionRouter.post("/", identifyUser, validate({ body: transferSchema }), createTransaction);
+transactionRouter.post("/transfer", identifyUser, validate({ body: transferSchema }), createTransaction);
+
+// Staff record counter cash deposits.
 transactionRouter.post(
   "/system/initial-funds",
-  authenticate,
   identifyStaff,
+  validate({ body: depositSchema }),
   createInitialFundsTransaction
 );
-transactionRouter.post(
-  "/deposit",
-  authenticate,
-  identifyStaff,
-  createInitialFundsTransaction
-);
-transactionRouter.get("/", authenticate, getMyTransactionsController);
-transactionRouter.get("/my-transactions", authenticate, getMyTransactionsController);
-transactionRouter.get("/:id", authenticate, getTransactionById);
+transactionRouter.post("/deposit", identifyStaff, validate({ body: depositSchema }), createInitialFundsTransaction);
+
+// Own history; a single transaction is visible to its participants and staff only.
+transactionRouter.get("/", validate({ query: historyQuery }), getMyTransactionsController);
+transactionRouter.get("/my-transactions", validate({ query: historyQuery }), getMyTransactionsController);
+transactionRouter.get("/:id", validate({ params: transactionIdParam }), getTransactionById);
 
 export default transactionRouter;

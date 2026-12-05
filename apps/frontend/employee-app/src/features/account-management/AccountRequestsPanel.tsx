@@ -1,20 +1,12 @@
 import React, { useState } from "react";
 import { Check, RefreshCw, Vault, X } from "lucide-react";
 import { PanelCard, StatusPill } from "../../components/StatusPill";
-import { useStaffAuth } from "../../hooks/useStaffAuth";
+import { useAccountRequests, useRefreshPortal, useStaffAuth } from "../../hooks/useStaffAuth";
 import { adminApi } from "../../services/admin.api";
 import { AccountRecord } from "../../types";
 import { formatDateTime, getErrorMessage } from "../../utils/format";
 
-export function AccountRequestsPanel({
-  requests,
-  onRefresh,
-  compact = false,
-}: {
-  requests: AccountRecord[];
-  onRefresh: () => Promise<void>;
-  compact?: boolean;
-}) {
+export function AccountRequestsPanel({ compact = false }: { compact?: boolean }) {
   const { isAdmin } = useStaffAuth();
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "ALL" | "ACTIVE" | "REJECTED">(
     "PENDING"
@@ -23,10 +15,12 @@ export function AccountRequestsPanel({
   const [vaultBusy, setVaultBusy] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  const visible = requests.filter((r) =>
-    statusFilter === "ALL" ? true : r.status === statusFilter
-  );
-  const rows = compact ? visible.slice(0, 6) : visible;
+  const [page, setPage] = useState(1);
+  const onRefresh = useRefreshPortal();
+  // Filtered and paged by the server; the compact dashboard view shows the first 6.
+  const query = useAccountRequests(statusFilter, compact ? 1 : page, compact ? 6 : 20);
+  const rows: AccountRecord[] = query.data?.requests ?? [];
+  const pagination = query.data?.pagination;
 
   const handleApprove = async (id: string) => {
     setBusyId(id);
@@ -113,7 +107,10 @@ export function AccountRequestsPanel({
           <button
             key={tab}
             type="button"
-            onClick={() => setStatusFilter(tab)}
+            onClick={() => {
+              setStatusFilter(tab);
+              setPage(1);
+            }}
             className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
               statusFilter === tab
                 ? "bg-[#5F259F] text-white"
@@ -150,7 +147,13 @@ export function AccountRequestsPanel({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EFEBF5]">
-            {rows.length === 0 ? (
+            {query.isPending ? (
+              <tr>
+                <td colSpan={6} className="py-10 text-center text-sm text-[#7C7483]">
+                  Loading requests...
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-10 text-center text-sm text-[#7C7483]">
                   No {statusFilter.toLowerCase()} account requests found.
@@ -220,6 +223,32 @@ export function AccountRequestsPanel({
           </tbody>
         </table>
       </div>
+
+      {!compact && pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between pt-4 text-xs text-[#7C7483]">
+          <span>
+            Page {pagination.page} of {pagination.totalPages} · {pagination.total} requests
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || query.isFetching}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-[#D8D0E2] font-semibold text-[#5F259F] disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={!pagination.hasMore || query.isFetching}
+              onClick={() => setPage((p) => p + 1)}
+              className="px-3 py-1.5 rounded-lg border border-[#D8D0E2] font-semibold text-[#5F259F] disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </PanelCard>
   );
 }

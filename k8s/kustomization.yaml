@@ -7,6 +7,7 @@ resources:
   - namespace.yml
   - configmap.yml
   - rabbitmq.yml
+  - redis.yml
   - api-gateway-deployment.yml
   - auth-deployment.yml
   - account-deployment.yml
@@ -16,3 +17,19 @@ resources:
   - employee-app-deployment.yml
   - services.yml
   - ingress.yml
+  - network-policies.yml
+
+# Pod hardening (see security/*.yml).
+patches:
+  - path: security/backend-pod.yml
+    target:
+      kind: Deployment
+      name: ^(api-gateway|auth-service|account-service|transaction-service|admin-service)$
+  - path: security/frontend-pod.yml
+    target:
+      kind: Deployment
+      name: ^(customer-app|employee-app)$
+  - path: security/redis-pod.yml
+    target:
+      kind: Deployment
+      name: ^redis$

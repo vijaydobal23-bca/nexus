@@ -29,3 +29,6 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Rendered AWS overlay (contains the account registry address)
+deploy/aws/overlay/kustomization.yaml

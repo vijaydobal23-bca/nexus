@@ -4,7 +4,17 @@ import { PanelCard, StatusPill } from "../../components/StatusPill";
 import { AuditLogEntry } from "../../types";
 import { formatDateTime } from "../../utils/format";
 
-export function AuditTransactionsPanel({ logs }: { logs: AuditLogEntry[] }) {
+export function AuditTransactionsPanel({
+  logs,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+}: {
+  logs: AuditLogEntry[];
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
+}) {
   return (
     <PanelCard className="p-6">
       <div className="flex items-center gap-2.5 mb-4">
@@ -39,6 +49,19 @@ export function AuditTransactionsPanel({ logs }: { logs: AuditLogEntry[] }) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMore && onLoadMore && (
+        <div className="pt-5 flex justify-center">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#F3EDF9] text-[#5F259F] hover:bg-[#E7DBF6] disabled:opacity-60"
+          >
+            {loadingMore ? "Loading..." : "Load older events"}
+          </button>
         </div>
       )}
     </PanelCard>

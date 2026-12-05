@@ -1,0 +1,51 @@
+# Minimal EKS cluster for Nexus (eksctl).
+#   eksctl create cluster -f deploy/aws/cluster.yaml     (~15-20 min)
+#
+# Cost-minimal choices:
+#   - one managed node group with ONE m7i-flex.large node (free-tier eligible);
+#   - no load balancer: ingress-nginx serves port 80 on the node itself
+#     on-demand: Free-plan accounts cannot launch Spot instances
+#   - nodes in public subnets and no NAT gateway (saves ~$35/month); the
+#     nodes reach MongoDB Atlas / CloudAMQP directly through their public IP
+#   - no add-ons beyond the defaults; the VPC CNI enforces NetworkPolicies
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: nexus
+  region: ap-south-1
+  tags:
+    project: nexus
+
+vpc:
+  nat:
+    gateway: Disable
+  clusterEndpoints:
+    publicAccess: true
+    privateAccess: true
+
+addons:
+  - name: vpc-cni
+    version: latest
+    # Enforce k8s/network-policies.yml (built into the VPC CNI since 1.14).
+    configurationValues: '{"enableNetworkPolicy": "true"}'
+  - name: coredns
+    version: latest
+  - name: kube-proxy
+    version: latest
+
+managedNodeGroups:
+  # Free-plan accounts may only launch free-tier-eligible types (and no Spot):
+  # m7i-flex.large = 2 vCPU, 8 GB, up to 29 pods.
+  - name: main
+    instanceType: m7i-flex.large
+    desiredCapacity: 1
+    minSize: 1
+    maxSize: 2
+    volumeSize: 20
+    volumeType: gp3
+    privateNetworking: false
+    labels:
+      workload: nexus
+    tags:
+      project: nexus

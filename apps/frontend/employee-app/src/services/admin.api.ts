@@ -1,6 +1,14 @@
 import apiClient from "./api-client";
 import { AccountRecord, AuditLogEntry, StaffTransaction, StaffUser, UserRole } from "../types";
 
+export interface OffsetPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
 export interface UpsertEmployeePayload {
   name: string;
   email: string;
@@ -17,11 +25,23 @@ export interface CashDepositPayload {
 }
 
 export const adminApi = {
-  async getAccountRequests(status = "PENDING"): Promise<AccountRecord[]> {
+  async getAccountRequests(
+    status = "PENDING",
+    page = 1,
+    limit = 20
+  ): Promise<{ requests: AccountRecord[]; pagination: OffsetPagination }> {
     const { data } = await apiClient.get("/admin/employee/account-requests", {
-      params: { status },
+      params: { status, page, limit },
     });
-    return data.requests || [];
+    return {
+      requests: data.requests || [],
+      pagination: data.pagination || { page, limit, total: 0, totalPages: 1, hasMore: false },
+    };
+  },
+
+  async getAccountRequestStats(): Promise<Record<string, number>> {
+    const { data } = await apiClient.get("/admin/employee/account-requests/stats");
+    return data.counts || {};
   },
 
   async approveAccountRequest(id: string): Promise<{ message: string; account: AccountRecord }> {
@@ -42,16 +62,25 @@ export const adminApi = {
     return data;
   },
 
-  async getEmployees(): Promise<StaffUser[]> {
-    const { data } = await apiClient.get("/admin/employees");
-    return data.employees || [];
+  async getEmployees(page = 1, limit = 100): Promise<{ employees: StaffUser[]; total: number }> {
+    const { data } = await apiClient.get("/admin/employees", { params: { page, limit } });
+    const employees: StaffUser[] = data.employees || [];
+    return { employees, total: data.pagination?.total ?? employees.length };
   },
 
-  async getUsers(role?: string): Promise<StaffUser[]> {
+  async getUsers(
+    params: { role?: string; search?: string; page?: number; limit?: number } = {}
+  ): Promise<{ users: StaffUser[]; total: number }> {
     const { data } = await apiClient.get("/admin/users", {
-      params: role ? { role } : undefined,
+      params: {
+        page: params.page ?? 1,
+        limit: params.limit ?? 100,
+        ...(params.role ? { role: params.role } : {}),
+        ...(params.search ? { search: params.search } : {}),
+      },
     });
-    return data.users || [];
+    const users: StaffUser[] = data.users || [];
+    return { users, total: data.pagination?.total ?? users.length };
   },
 
   async upsertEmployee(
@@ -88,8 +117,18 @@ export const adminApi = {
     return data;
   },
 
-  async getAuditLogs(): Promise<AuditLogEntry[]> {
-    const { data } = await apiClient.get("/admin/audit-logs");
-    return data.logs || [];
+  async getAuditLogs(
+    cursor?: string | null,
+    limit = 50
+  ): Promise<{ logs: AuditLogEntry[]; nextCursor: string | null; total: number }> {
+    const { data } = await apiClient.get("/admin/audit-logs", {
+      params: { limit, ...(cursor ? { cursor } : {}) },
+    });
+    const logs: AuditLogEntry[] = data.logs || [];
+    return {
+      logs,
+      nextCursor: data.pagination?.nextCursor ?? null,
+      total: data.pagination?.total ?? logs.length,
+    };
   },
 };

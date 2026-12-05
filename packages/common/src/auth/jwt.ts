@@ -35,6 +35,10 @@ export function createJwtVerifier(options: JwtVerifierOptions): JwtVerifier {
     throw new Error("JWT verification is not configured: set JWT_PUBLIC_KEY(_FILE) or ACCESS_TOKEN_SECRET_KEY");
   }
   const algorithm: Algorithm = options.publicKey ? "RS256" : "HS256";
+  // A short HMAC secret can be brute-forced offline from any captured token.
+  if (algorithm === "HS256" && key.length < 32) {
+    throw new Error("ACCESS_TOKEN_SECRET_KEY must be at least 32 characters");
+  }
 
   return {
     algorithm,
