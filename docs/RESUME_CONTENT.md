@@ -57,7 +57,7 @@ React.js, Node.js, Express.js, MongoDB, LangChain, AI Agents, Gemini, Mistral
 - Implemented secure email-based authentication and session management for protected user access.
 - Developed a responsive frontend and scalable backend for AI-powered application workflows.
 
-## EXPERIENCE
+## EXPERIENCE-
 
 ### MERN Stack Intern — Aarsh AI Technologies
  
