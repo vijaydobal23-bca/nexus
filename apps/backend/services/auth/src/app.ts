@@ -1,18 +1,23 @@
 import express from "express";
 import cookieParser from "cookie-parser";
-import dotenv from "dotenv";
+import { createServiceApp, finalizeServiceApp, mongoHealthCheck } from "@nexus/common";
+import { SERVICE_NAME, logger } from "./platform.js";
 import authRouter from "./routes/auth.routes.js";
-dotenv.config();
+import adminRouter from "./routes/admin.routes.js";
 
-const app = express();
+const app = createServiceApp({ service: SERVICE_NAME, logger, checks: [mongoHealthCheck()] });
 
 app.use(cookieParser());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
-app.get("/", (req, res) => {
-  res.send("Hello, World!");
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "auth" });
 });
 
-export default app;
+app.use("/api/auth/admin", adminRouter);
 app.use("/api/auth", authRouter);
+
+finalizeServiceApp(app, logger);
+
+export default app;

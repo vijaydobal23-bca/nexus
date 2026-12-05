@@ -1,25 +1,10 @@
 import type { ClientSession, Document, Model, Types } from "mongoose";
+import { UserRole, type AuthUser } from "@nexus/common";
 
-export const UserRole = {
-  USER: "user",
-  EMPLOYEE: "employee",
-  MANAGER: "manager",
-} as const;
+export { UserRole };
 
-export type UserRole = (typeof UserRole)[keyof typeof UserRole];
-
-export interface TokenPayload {
-  id: string;
-  role: UserRole;
-}
-
-declare global {
-  namespace Express {
-    interface Request {
-      user?: TokenPayload;
-    }
-  }
-}
+/** Access-token claims; Express.Request.user is declared by @nexus/common. */
+export type TokenPayload = AuthUser;
 
 export type AccountType = "SAVINGS" | "CURRENT";
 export type AccountStatus = "PENDING" | "ACTIVE" | "FROZEN" | "CLOSED" | "REJECTED";
@@ -35,6 +20,8 @@ export interface IAccount {
   systemAccount: boolean;
   approvedBy?: Types.ObjectId;
   approvedAt?: Date;
+  rejectedBy?: Types.ObjectId;
+  rejectedAt?: Date;
   rejectionReason?: string;
   currency: string;
 }

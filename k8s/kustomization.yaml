@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: nexus
+
+resources:
+  - namespace.yml
+  - configmap.yml
+  - rabbitmq.yml
+  - api-gateway-deployment.yml
+  - auth-deployment.yml
+  - account-deployment.yml
+  - transaction-deployment.yml
+  - admin-deployment.yml
+  - customer-app-deployment.yml
+  - employee-app-deployment.yml
+  - services.yml
+  - ingress.yml

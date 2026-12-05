@@ -1,6 +1,6 @@
 import mongoose, { Schema, Model } from "mongoose";
 import bcrypt from "bcrypt";
-import { IUserDocument, UserRole } from "../types/user.types.js";
+import { IUserDocument, UserRole, UserStatus } from "../types/user.types.js";
 
 const userSchema = new Schema<IUserDocument>(
   {
@@ -28,10 +28,24 @@ const userSchema = new Schema<IUserDocument>(
       enum: Object.values(UserRole),
       default: UserRole.USER,
     },
+    status: {
+      type: String,
+      enum: Object.values(UserStatus),
+      default: UserStatus.ACTIVE,
+      index: true,
+    },
+    disabledAt: { type: Date },
+    disabledBy: { type: String },
+    createdBy: { type: String },
     refreshToken: { type: String, select: false },
   },
   { timestamps: true }
 );
+
+// Admin lists: staff by role + status, users by role, both newest first and paged.
+userSchema.index({ role: 1, status: 1, createdAt: -1 });
+userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ createdAt: -1 });
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;

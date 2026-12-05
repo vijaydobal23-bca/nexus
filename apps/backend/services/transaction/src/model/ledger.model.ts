@@ -17,6 +17,7 @@ const legerSchema = new mongoose.Schema<ILedgerDocument>(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Account",
       required: [true, "leger must be associate with an account"],
+      // Indexed by the covering balance index below.
       immutable: true,
     },
 
@@ -47,6 +48,11 @@ const legerSchema = new mongoose.Schema<ILedgerDocument>(
   },
   { timestamps: true }
 );
+
+// Covering index for the balance aggregation ($match account, $group on type and
+// amount): MongoDB answers it from the index alone without loading any ledger
+// document, which keeps balance reads fast as an account's history grows.
+legerSchema.index({ account: 1, type: 1, amount: 1 });
 
 function preventLeggerModification(): never {
   throw new Error("Legger entries are immutable");

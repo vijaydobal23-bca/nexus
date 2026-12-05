@@ -1,7 +1,29 @@
-import express from "express";
 import expressProxy from "express-http-proxy";
+import { AppError, createServiceApp, finalizeServiceApp, redisHealthCheck } from "@nexus/common";
+import { SERVICE_NAME, logger } from "./platform.js";
+import { rateLimit } from "./rateLimit.js";
 
-const app = express();
+/**
+ * Responses are proxied untouched (no envelope rewriting). The correlation
+ * middleware sets x-correlation-id on the incoming request, so it is forwarded
+ * to every upstream service. Auth, rate limiting and validation at the edge
+ * arrive in Phase E.
+ */
+const app = createServiceApp({
+  service: SERVICE_NAME,
+  logger,
+  envelope: false,
+  compress: true,
+  checks: [redisHealthCheck()],
+});
+
+app.use(rateLimit());
+
+// Banking data must never be stored by browsers or shared proxies.
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 app.get("/", (_req, res) => {
   res.json({ status: "ok", service: "api-gateway" });
@@ -20,8 +42,26 @@ for (const { prefix, target } of services) {
     prefix,
     expressProxy(target, {
       proxyReqPathResolver: (req) => `${prefix}${req.url}`,
+      // The gateway compresses for the client; ask upstreams for plain bodies.
+      proxyReqOptDecorator: (opts) => {
+        if (opts.headers) delete opts.headers["accept-encoding"];
+        return opts;
+      },
+      timeout: Number(process.env.UPSTREAM_TIMEOUT_MS) || 15_000,
+      // Unreachable or timed-out upstream: a JSON 502/504 instead of a hang or HTML page.
+      proxyErrorHandler: (err, _res, next) => {
+        const timedOut = err?.code === "ECONNRESET" || err?.code === "ETIMEDOUT" || err?.message?.includes("timeout");
+        logger.warn({ upstream: prefix, code: err?.code }, "Upstream request failed");
+        next(
+          timedOut
+            ? new AppError(504, "GATEWAY_TIMEOUT", "Upstream service timed out", { expose: true })
+            : new AppError(502, "BAD_GATEWAY", "Upstream service unavailable", { expose: true })
+        );
+      },
     })
   );
 }
+
+finalizeServiceApp(app, logger);
 
 export default app;

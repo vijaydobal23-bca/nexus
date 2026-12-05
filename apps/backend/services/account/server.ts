@@ -1,9 +1,24 @@
+import "./src/instrument.ts";
+import { cache, startService } from "@nexus/common";
+import { shutdownTelemetry } from "@nexus/common/otel";
 import app from "./src/app.ts";
 import config from "./src/config/config.ts";
-import { connectDb } from "./src/config/db.ts";
+import { connectDb, disconnectDb } from "./src/config/db.ts";
+import { SERVICE_NAME, logger } from "./src/platform.ts";
 
-connectDb();
-
-app.listen(config.PORT, () => {
-  console.log(`Account server is running on http://localhost:${config.PORT}`);
+startService({
+  name: SERVICE_NAME,
+  app,
+  port: config.PORT,
+  logger,
+  // Accept traffic only once the database is reachable.
+  startup: [() => cache.init(logger), connectDb],
+  shutdownHooks: [
+    { name: "telemetry", close: shutdownTelemetry },
+    { name: "redis", close: () => cache.close() },
+    { name: "mongodb", close: disconnectDb },
+  ],
+}).catch((error) => {
+  logger.fatal({ err: error }, "Failed to start");
+  process.exit(1);
 });

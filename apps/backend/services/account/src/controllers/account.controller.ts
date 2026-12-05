@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
-import accountModel from "../model/account.model.js";
+import { CacheKeys, CacheTtl, cache, invalidateAccountChange } from "@nexus/common";
+import accountModel, { cachedBalance } from "../model/account.model.js";
 import { IAccountDocument, UserRole } from "../types/account.types.js";
 
 async function findAuthorizedAccount(
@@ -58,6 +59,7 @@ export const requestAccount = async (req: Request, res: Response) => {
       ...(branch ? { branch } : {}),
       ...(currency ? { currency: String(currency).toUpperCase() } : {}),
     });
+    await invalidateAccountChange(req.user!.id);
 
     return res.status(201).json({
       message: "Account creation request submitted successfully",
@@ -73,14 +75,20 @@ export const requestAccount = async (req: Request, res: Response) => {
 
 export const getMyAccounts = async (req: Request, res: Response) => {
   try {
-    const accounts = await accountModel
-      .find({ user: req.user!.id })
-      .sort({ createdAt: -1 });
+    const userId = req.user!.id;
+    // The account list changes rarely (request/approve/reject invalidate it);
+    // balances are cached per account and dropped after every posting.
+    const accounts = await cache.wrap(
+      "user_accounts",
+      CacheKeys.userAccounts(userId),
+      CacheTtl.userAccounts,
+      () => accountModel.find({ user: userId }).select("-__v").sort({ createdAt: -1 }).lean()
+    );
 
     const accountsWithBalance = await Promise.all(
       accounts.map(async (account) => ({
-        ...account.toObject(),
-        balance: account.status === "ACTIVE" ? await account.getBalance() : 0,
+        ...account,
+        balance: account.status === "ACTIVE" ? await cachedBalance(account._id) : 0,
       }))
     );
 
@@ -105,7 +113,7 @@ export const getAccountBalance = async (req: Request, res: Response) => {
     const account = await findAuthorizedAccount(req, res);
     if (!account) return;
 
-    const balance = await account.getBalance();
+    const balance = await cachedBalance(account._id);
     return res.status(200).json({ accountId: account._id, balance });
   } catch {
     return res.status(500).json({ message: "Internal server error" });

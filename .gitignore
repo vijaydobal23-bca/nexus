@@ -1,36 +1,8 @@
 # Environment variables
-# Environment variables
 .env
 .env.*
 !.env.example
-
-# Dependencies
-node_modules/
-
-# Build outputs
-dist/
-build/
-.vite/
-.turbo/
-coverage/
-*.tsbuildinfo
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# OS & editor files
-.DS_Store
-Thumbs.db
-desktop.ini
-.idea/
-.vscode/*
-!.vscode/extensions.json
-.env.*
-!.env.example
+k8s/secret.yml
 
 # Dependencies
 node_modules/

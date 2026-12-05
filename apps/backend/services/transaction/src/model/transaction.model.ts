@@ -3,18 +3,17 @@ import { ITransactionDocument } from "../types/transaction.types.js";
 
 const transactionSchema = new mongoose.Schema<ITransactionDocument>(
   {
+    // Indexed by the compound history indexes below (fromAccount/toAccount prefix).
     fromAccount: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Account",
       required: [true, "Transaction must be associated with a from account"],
-      index: true,
     },
 
     toAccount: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Account",
       required: [true, "Transaction must be associated with a from account"],
-      index: true,
     },
 
     status: {
@@ -85,6 +84,13 @@ const transactionSchema = new mongoose.Schema<ITransactionDocument>(
     timestamps: true,
   }
 );
+
+// Transaction history: { $or: [{ fromAccount: {$in} }, { toAccount: {$in} }] }
+// sorted newest first (_id desc) and paged by an _id cursor. Each $or branch
+// walks its own index already in sort order (SORT_MERGE, no in-memory sort),
+// and the cursor turns deep pages into an index range scan instead of a skip.
+transactionSchema.index({ fromAccount: 1, _id: -1 });
+transactionSchema.index({ toAccount: 1, _id: -1 });
 
 const transactionModel: Model<ITransactionDocument> = mongoose.model<ITransactionDocument>(
   "transaction",

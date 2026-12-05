@@ -1,6 +1,7 @@
+import { CacheNs, cache } from "@nexus/common";
 import { Request, Response } from "express";
 import userModel from "../model/user.model.js";
-import { UserRole } from "../types/user.types.js";
+import { UserStatus } from "../types/user.types.js";
 import {
   signAccessToken,
   signRefreshToken,
@@ -33,12 +34,13 @@ export const register = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Name, email and password are required" });
     }
 
-    const exists = await userModel.findOne({ email: String(email).toLowerCase() });
+    const exists = await userModel.exists({ email: String(email).toLowerCase() });
     if (exists) {
       return res.status(409).json({ message: "Email already exists" });
     }
 
     const user = await userModel.create({ name, email, password });
+    await cache.bump(CacheNs.users);
 
     return res.status(201).json({
       message: "User registered successfully",
@@ -63,6 +65,10 @@ export const login = async (req: Request, res: Response) => {
 
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    if (user.status === UserStatus.DISABLED) {
+      return res.status(403).json({ message: "This account has been disabled" });
     }
 
     const payload = { id: user._id.toString(), role: user.role };
@@ -99,7 +105,12 @@ export const refresh = async (req: Request, res: Response) => {
 
     const user = await userModel.findById(decoded.id).select("+refreshToken");
 
-    if (!user || !user.refreshToken || user.refreshToken !== hashToken(token)) {
+    if (
+      !user ||
+      user.status === UserStatus.DISABLED ||
+      !user.refreshToken ||
+      user.refreshToken !== hashToken(token)
+    ) {
       // reuse of an old token: revoke the session
       if (user) await userModel.updateOne({ _id: user._id }, { $unset: { refreshToken: 1 } });
       clearRefreshCookie(res);
@@ -139,70 +150,7 @@ export const logout = async (req: Request, res: Response) => {
 };
 
 export const me = async (req: Request, res: Response) => {
-  const user = await userModel.findById(req.user!.id);
+  const user = await userModel.findById(req.user!.id).select("-__v").lean();
   if (!user) return res.status(404).json({ message: "User not found" });
   return res.status(200).json({ user });
 };
-
-
-export const createEmployee = async (req: Request, res: Response) => {
-  if (req.user?.role !== UserRole.MANAGER) {
-    return res.status(403).json({ message: "Forbidden: only admin can create employees" });
-  }
-
-  try {
-    const { name, email, password, role } = req.body;
-
-    if (!name || !email || !password || !role) {
-      return res.status(400).json({ message: "Name, email, password and role are required" });
-    }
-
-    const targetRole = String(role).toLowerCase() as UserRole;
-    if (!Object.values(UserRole).includes(targetRole)) {
-      return res.status(400).json({
-        message: `Invalid role. Allowed roles: ${Object.values(UserRole).join(", ")}`,
-      });
-    }
-
-    const normalizedEmail = String(email).toLowerCase();
-    const existingUser = await userModel.findOne({ email: normalizedEmail });
-
-    if (existingUser) {
-      existingUser.name = name;
-      existingUser.password = password;
-      existingUser.role = targetRole;
-      existingUser.refreshToken = undefined;
-      await existingUser.save();
-
-      return res.status(200).json({
-        message: "Employee updated successfully",
-        user: {
-          id: existingUser._id,
-          name: existingUser.name,
-          email: existingUser.email,
-          role: existingUser.role,
-        },
-      });
-    }
-
-    const employee = await userModel.create({
-      name,
-      email: normalizedEmail,
-      password,
-      role: targetRole,
-    });
-
-    return res.status(201).json({
-      message: "Employee created successfully",
-      user: {
-        id: employee._id,
-        name: employee.name,
-        email: employee.email,
-        role: employee.role,
-      },
-    });
-  } catch (error: any) {
-    return handleAccountError(error, res);
-  }
-};
-

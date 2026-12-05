@@ -55,11 +55,9 @@ export const adminApi = {
   },
 
   async upsertEmployee(
-    payload: UpsertEmployeePayload,
-    asyncMode = false
-  ): Promise<{ message: string; user?: StaffUser; queued?: boolean }> {
-    const endpoint = asyncMode ? "/admin/employees/async" : "/admin/employees";
-    const { data } = await apiClient.post(endpoint, payload);
+    payload: UpsertEmployeePayload
+  ): Promise<{ message: string; user?: StaffUser }> {
+    const { data } = await apiClient.post("/admin/employees", payload);
     return data;
   },
 

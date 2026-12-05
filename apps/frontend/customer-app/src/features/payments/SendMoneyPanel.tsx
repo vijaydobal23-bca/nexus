@@ -4,7 +4,8 @@ import { Card } from "../../components/StatusBadge";
 import { useBeneficiaries } from "../../hooks/useAuth";
 import { paymentApi } from "../../services/payment.api";
 import { BankAccount } from "../../types";
-import { formatINR, generateIdempotencyKey, getErrorMessage } from "../../utils/format";
+import { useIdempotencyKey } from "../../hooks/useIdempotencyKey";
+import { formatINR, getErrorMessage } from "../../utils/format";
 
 export function SendMoneyPanel({
   accounts,
@@ -22,27 +23,32 @@ export function SendMoneyPanel({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const sourceAccount = fromAccount || activeAccounts[0]?._id;
+  const idempotency = useIdempotencyKey("TXN", [sourceAccount, toAccount.trim(), amount, note]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setResult(null);
     try {
       const res = await paymentApi.transfer({
-        fromAccount: fromAccount || activeAccounts[0]?._id,
-        toAccount,
+        fromAccount: sourceAccount,
+        toAccount: toAccount.trim(),
         amount: Number(amount),
-        idempotencyKey: generateIdempotencyKey("TXN"),
+        idempotencyKey: idempotency.getKey(),
         note: note || undefined,
       });
       setResult({
         type: "ok",
         text: `${res.message}. Updated balance: ${formatINR(res.balance)}`,
       });
+      idempotency.settle();
       setAmount("");
       setNote("");
       await onSuccess();
     } catch (err) {
+      idempotency.settle(err);
       setResult({ type: "err", text: getErrorMessage(err, "Transfer failed") });
     } finally {
       setSubmitting(false);

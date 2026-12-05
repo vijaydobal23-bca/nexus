@@ -1,81 +1,58 @@
-import amqplib, { Channel, ChannelModel } from "amqplib";
+import type { Request } from "express";
+import {
+  OutboxRelay,
+  RabbitClient,
+  createEvent,
+  enqueueEvents,
+  type EventContract,
+  type EventDataOf,
+} from "@nexus/common/messaging";
 import config from "../config/config.js";
-import { AdminEventMessage, AdminTaskMessage } from "../types/admin.types.js";
+import { SERVICE_NAME, logger } from "../platform.js";
 
-export const NEXUS_EXCHANGE = "nexus.events";
-export const ADMIN_AUDIT_QUEUE = "admin.audit";
-export const ADMIN_TASKS_QUEUE = "admin.tasks";
+/** Consumer queues (each with <queue>.retry and <queue>.dlq). */
+export const ADMIN_AUDIT_QUEUE = "nexus.admin.audit";
+export const ADMIN_TASKS_QUEUE = "nexus.admin.tasks";
 
-let connection: ChannelModel | null = null;
-let channel: Channel | null = null;
+/**
+ * Pre-envelope queues used by earlier versions. They are drained (and the
+ * audit queue's catch-all binding removed) by the consumers at startup, and can
+ * be deleted once empty: see docs/RABBITMQ_EVENTS.md.
+ */
+export const LEGACY_AUDIT_QUEUE = "admin.audit";
+export const LEGACY_TASKS_QUEUE = "admin.tasks";
 
-export async function connectRabbitMQ(): Promise<Channel | null> {
-  if (channel) return channel;
+export const broker = new RabbitClient({ url: config.RABBITMQ_URL, service: SERVICE_NAME, logger });
+export const outboxRelay = new OutboxRelay({ client: broker, logger });
 
-  try {
-    connection = await amqplib.connect(config.RABBITMQ_URL);
-    channel = await connection.createChannel();
-
-    await channel.assertExchange(NEXUS_EXCHANGE, "topic", { durable: true });
-    await channel.assertQueue(ADMIN_AUDIT_QUEUE, { durable: true });
-    await channel.bindQueue(ADMIN_AUDIT_QUEUE, NEXUS_EXCHANGE, "#");
-    await channel.assertQueue(ADMIN_TASKS_QUEUE, { durable: true });
-
-    connection.on("close", () => {
-      connection = null;
-      channel = null;
-    });
-    connection.on("error", () => {
-      connection = null;
-      channel = null;
-    });
-
-    console.log("RabbitMQ connected");
-    return channel;
-  } catch (error: any) {
-    console.warn(`RabbitMQ connection failed (async events disabled): ${error?.message || error}`);
-    connection = null;
-    channel = null;
-    return null;
-  }
-}
-
-export function getRabbitChannel(): Channel | null {
-  return channel;
-}
-
-export async function publishAdminEvent(
-  routingKey: string,
-  message: AdminEventMessage
+/**
+ * Stores an event in the outbox; the relay publishes it. Admin actions have
+ * no local state change to share a transaction with, but the outbox still
+ * means an event is never lost when the broker is briefly unavailable.
+ * Returns false (and logs) if the event could not be stored.
+ */
+export async function recordEvent<C extends EventContract>(
+  contract: C,
+  data: EventDataOf<C>,
+  actor: { id: string; role: string } | undefined,
+  subject?: string
 ): Promise<boolean> {
-  const ch = channel ?? (await connectRabbitMQ());
-  if (!ch) return false;
-
-  return ch.publish(
-    NEXUS_EXCHANGE,
-    routingKey,
-    Buffer.from(JSON.stringify(message)),
-    { persistent: true, contentType: "application/json" }
-  );
-}
-
-export async function enqueueAdminTask(task: AdminTaskMessage): Promise<boolean> {
-  const ch = channel ?? (await connectRabbitMQ());
-  if (!ch) return false;
-
-  return ch.sendToQueue(
-    ADMIN_TASKS_QUEUE,
-    Buffer.from(JSON.stringify(task)),
-    { persistent: true, contentType: "application/json" }
-  );
-}
-
-export async function closeRabbitMQ(): Promise<void> {
   try {
-    await channel?.close();
-    await connection?.close();
-  } finally {
-    channel = null;
-    connection = null;
+    await enqueueEvents([createEvent(contract, data, { producer: SERVICE_NAME, actor, subject })]);
+    outboxRelay.kick();
+    return true;
+  } catch (error) {
+    logger.error({ err: error, type: contract.type }, "Failed to record event");
+    return false;
   }
+}
+
+/** Records an event caused by the authenticated user of this request. */
+export function recordRequestEvent<C extends EventContract>(
+  req: Request,
+  contract: C,
+  data: EventDataOf<C>,
+  subject?: string
+): Promise<boolean> {
+  return recordEvent(contract, data, req.user ? { id: req.user.id, role: req.user.role } : undefined, subject);
 }

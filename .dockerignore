@@ -1,0 +1,13 @@
+# Build context is the repository root for backend images (see each Dockerfile).
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+.git
+.github
+k8s/secret.yml
+apps/frontend
+docs
+coverage

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getAccountRequests,
+  getAccountRequestStats,
   approveAccountRequest,
   rejectAccountRequest,
   initSystemAccount,
@@ -17,6 +18,11 @@ adminRouter.get(
   "/requests",
   authorize(UserRole.MANAGER, UserRole.EMPLOYEE),
   getAccountRequests
+);
+adminRouter.get(
+  "/requests/stats",
+  authorize(UserRole.MANAGER, UserRole.EMPLOYEE),
+  getAccountRequestStats
 );
 adminRouter.patch("/requests/:id/approve", identifyAdmin, approveAccountRequest);
 adminRouter.patch("/requests/:id/reject", identifyAdmin, rejectAccountRequest);

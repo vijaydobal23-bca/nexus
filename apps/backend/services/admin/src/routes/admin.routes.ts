@@ -6,6 +6,7 @@ import {
   decideAccountRequestAsync,
   deleteEmployee,
   getAccountRequests,
+  getAccountRequestStats,
   getAuditLogs,
   getEmployees,
   getUsers,
@@ -27,6 +28,7 @@ adminRouter.delete("/employees/:id", deleteEmployee);
 
 adminRouter.post("/system-account", initSystemAccount);
 adminRouter.get("/account-requests", getAccountRequests);
+adminRouter.get("/account-requests/stats", getAccountRequestStats);
 adminRouter.patch("/account-requests/:id/approve", approveAccountRequest);
 adminRouter.patch("/account-requests/:id/reject", rejectAccountRequest);
 adminRouter.post("/account-requests/:id/decision-async", decideAccountRequestAsync);

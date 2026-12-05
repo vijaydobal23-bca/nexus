@@ -14,12 +14,12 @@ import {
 } from "lucide-react";
 import { Card, StatusBadge } from "../../components/StatusBadge";
 import { useBeneficiaries } from "../../hooks/useAuth";
+import { useIdempotencyKey } from "../../hooks/useIdempotencyKey";
 import { paymentApi } from "../../services/payment.api";
 import { BankAccount, BankTransaction } from "../../types";
 import {
   formatDateTime,
   formatINR,
-  generateIdempotencyKey,
   getErrorMessage,
   getInitials,
 } from "../../utils/format";
@@ -53,12 +53,19 @@ export function DashboardOverview({
 
   const primaryAccount =
     accounts.find((a) => a.status === "ACTIVE") || accounts[0] || null;
+  const idempotency = useIdempotencyKey("TXN", [
+    primaryAccount?._id,
+    selectedBeneficiary,
+    amount,
+    note,
+  ]);
   const totalBalance = accounts
     .filter((a) => a.status === "ACTIVE")
     .reduce((sum, a) => sum + (a.balance ?? 0), 0);
 
   const handleQuickSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sending) return;
     setTransferMsg(null);
     setSending(true);
     try {
@@ -66,13 +73,15 @@ export function DashboardOverview({
         fromAccount: primaryAccount?._id,
         toAccount: selectedBeneficiary,
         amount: Number(amount),
-        idempotencyKey: generateIdempotencyKey("TXN"),
+        idempotencyKey: idempotency.getKey(),
         note: note || undefined,
       });
+      idempotency.settle();
       setTransferMsg({ type: "ok", text: res.message || "Transfer completed!" });
       setNote("");
       await onRefresh();
     } catch (err) {
+      idempotency.settle(err);
       setTransferMsg({ type: "err", text: getErrorMessage(err, "Transfer failed") });
     } finally {
       setSending(false);

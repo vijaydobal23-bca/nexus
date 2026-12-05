@@ -1,18 +1,10 @@
-import mongoose from "mongoose";
-import dns from "node:dns";
+import { connectMongo, disconnectMongo } from "@nexus/common";
+import { logger } from "../platform.js";
 import config from "./config.js";
 
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
-
+/** DNS_SERVERS handling and connection options live in @nexus/common (connectMongo). */
 export async function connectDb(): Promise<void> {
-  if (!config.ADMIN_MONGO_URI) {
-    throw new Error("Database connection failed: ADMIN_MONGO_URI is not set");
-  }
-
-  try {
-    await mongoose.connect(config.ADMIN_MONGO_URI);
-    console.log("Admin database connected");
-  } catch (error) {
-    throw new Error("Database connection failed", { cause: error });
-  }
+  await connectMongo({ uri: config.ADMIN_MONGO_URI, uriEnvName: "ADMIN_MONGO_URI", logger });
 }
+
+export { disconnectMongo as disconnectDb };

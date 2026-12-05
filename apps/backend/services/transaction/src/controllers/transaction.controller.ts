@@ -4,6 +4,19 @@ import accountModel from "../model/account.model.js";
 import legerModel from "../model/ledger.model.js";
 import transactionModel from "../model/transaction.model.js";
 import { ITransactionDocument, UserRole } from "../types/transaction.types.js";
+import { enqueueEvents } from "@nexus/common/messaging";
+import {
+  AppError,
+  CacheNs,
+  CacheTtl,
+  afterCursor,
+  cache,
+  cursorPage,
+  decodeCursor,
+  invalidateAfterPosting,
+  parseLimit,
+} from "@nexus/common";
+import { outboxRelay, transactionCompletedEvent } from "../messaging/events.js";
 import {
   generateReferenceId,
   parseValidAmount,
@@ -47,11 +60,18 @@ function respondExistingTransaction(res: Response, existing: ITransactionDocumen
 
 async function recordFailedTransaction(payload: Record<string, unknown>) {
   try {
-    return await transactionModel.create({
+    const failed = await transactionModel.create({
       ...payload,
       status: "FAILED",
       transactionId: generateReferenceId(payload.type === "DEPOSIT" ? "DEP" : "TXN"),
     });
+    // Failed attempts are listed in the history too.
+    await cache.bump(
+      ...[payload.initiatedBy, payload.targetUser]
+        .filter(Boolean)
+        .map((id) => CacheNs.userTransactions(String(id)))
+    );
+    return failed;
   } catch {
     return null;
   }
@@ -258,6 +278,8 @@ export async function createTransaction(req: Request, res: Response) {
 
       transaction.status = "COMPLETED";
       await transaction.save({ session });
+      // Same transaction as the ledger lines: the event exists if and only if the money moved.
+      await enqueueEvents([transactionCompletedEvent(transaction, req.user!)], { session });
 
       await session.commitTransaction();
     } catch (error: any) {
@@ -306,6 +328,12 @@ export async function createTransaction(req: Request, res: Response) {
     } finally {
       await session.endSession();
     }
+
+    outboxRelay?.kick();
+    await invalidateAfterPosting({
+      accountIds: [fromUserAccount._id, toUserAccount._id],
+      userIds: [userId, fromUserAccount.user, toUserAccount.user],
+    });
 
     const updatedBalance = await fromUserAccount.getBalance();
 
@@ -439,6 +467,8 @@ export async function createInitialFundsTransaction(req: Request, res: Response)
 
       transaction.status = "COMPLETED";
       await transaction.save({ session });
+      // Same transaction as the ledger lines: the event exists if and only if the money moved.
+      await enqueueEvents([transactionCompletedEvent(transaction, req.user!)], { session });
 
       await session.commitTransaction();
     } catch (error: any) {
@@ -474,6 +504,12 @@ export async function createInitialFundsTransaction(req: Request, res: Response)
       await session.endSession();
     }
 
+    outboxRelay?.kick();
+    await invalidateAfterPosting({
+      accountIds: [fromAccount._id, toUserAccount._id],
+      userIds: [userId, fromAccount.user, toUserAccount.user],
+    });
+
     const newBalance = await toUserAccount.getBalance();
 
     return res.status(201).json({
@@ -490,56 +526,82 @@ export async function createInitialFundsTransaction(req: Request, res: Response)
   }
 }
 
+const HISTORY_ACCOUNT_FIELDS = "assignedAccountNumber branch systemAccount user";
+type Direction = "ALL" | "CREDIT" | "DEBIT";
+
+async function loadTransactionPage(
+  userId: string,
+  limit: number,
+  cursor: mongoose.Types.ObjectId | null,
+  direction: Direction
+) {
+  const myAccounts = await accountModel
+    .find({ user: userId, systemAccount: { $ne: true } })
+    .select("_id")
+    .lean();
+
+  const accountIds = myAccounts.map((acc) => acc._id);
+  if (accountIds.length === 0) {
+    return { accountIds, transactions: [], pagination: { limit, hasMore: false, nextCursor: null } };
+  }
+
+  // The cursor condition sits inside each branch so both use their
+  // { fromAccount|toAccount: 1, _id: -1 } index as a pure range scan.
+  const after = afterCursor(cursor);
+  const sent = { fromAccount: { $in: accountIds }, ...after };
+  const received = { toAccount: { $in: accountIds }, ...after };
+  const filter =
+    direction === "CREDIT" ? received : direction === "DEBIT" ? sent : { $or: [sent, received] };
+
+  const rows = await transactionModel
+    .find(filter)
+    .select("-idempotencyKey -__v")
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .populate({ path: "fromAccount", select: HISTORY_ACCOUNT_FIELDS })
+    .populate({ path: "toAccount", select: HISTORY_ACCOUNT_FIELDS })
+    .lean();
+
+  const accountIdSet = new Set(accountIds.map(String));
+  const { items, pagination } = cursorPage(rows, limit);
+  const transactions = items.map((txn) => {
+    const toAcc = txn.toAccount as unknown as { _id?: mongoose.Types.ObjectId } | null;
+    const isCredit = Boolean(toAcc?._id && accountIdSet.has(String(toAcc._id)));
+    return { ...txn, direction: isCredit ? "CREDIT" : "DEBIT" };
+  });
+
+  return { accountIds, transactions, pagination };
+}
+
+/**
+ * GET /api/transaction/my-transactions?limit=20&cursor=<nextCursor>&direction=ALL|CREDIT|DEBIT
+ * Newest first, cursor-paginated, cached per user. Any posting that touches
+ * the user bumps their cache namespace, so a new transfer shows up at once.
+ */
 export async function getMyTransactionsController(req: Request, res: Response) {
   try {
-    const myAccounts = await accountModel.find({
-      user: req.user!.id,
-      systemAccount: { $ne: true },
-    });
-
-    if (myAccounts.length === 0) {
-      return res.status(200).json({
-        success: true,
-        transactions: [],
-      });
+    const userId = req.user!.id;
+    const limit = parseLimit(req, 20, 100);
+    const rawDirection = String(req.query.direction ?? "ALL").toUpperCase();
+    if (rawDirection !== "ALL" && rawDirection !== "CREDIT" && rawDirection !== "DEBIT") {
+      return res.status(400).json({ message: "direction must be ALL, CREDIT or DEBIT", success: false });
     }
+    const direction = rawDirection as Direction;
+    const cursor = decodeCursor(req.query.cursor);
 
-    const accountIds = myAccounts.map((acc) => acc._id);
-    const accountIdSet = new Set(accountIds.map((id) => id.toString()));
+    const page = await cache.wrapVersioned(
+      "user_transactions",
+      [CacheNs.userTransactions(userId)],
+      `tx:${userId}:${direction}:${limit}:${cursor ?? "first"}`,
+      CacheTtl.userTransactions,
+      () => loadTransactionPage(userId, limit, cursor, direction)
+    );
 
-    const transactions = await transactionModel
-      .find({
-        $or: [
-          { fromAccount: { $in: accountIds } },
-          { toAccount: { $in: accountIds } },
-        ],
-      })
-      .sort({ createdAt: -1 })
-      .populate({
-        path: "fromAccount",
-        select: "assignedAccountNumber branch systemAccount user",
-      })
-      .populate({
-        path: "toAccount",
-        select: "assignedAccountNumber branch systemAccount user",
-      });
-
-    const formatted = transactions.map((txn) => {
-      const obj = txn.toObject();
-      const toAcc = txn.toAccount as unknown as { _id?: mongoose.Types.ObjectId } | null;
-      const isCredit = Boolean(toAcc?._id && accountIdSet.has(toAcc._id.toString()));
-      return {
-        ...obj,
-        direction: isCredit ? "CREDIT" : "DEBIT",
-      };
-    });
-
-    return res.status(200).json({
-      success: true,
-      accountIds,
-      transactions: formatted,
-    });
-  } catch {
+    return res.status(200).json({ success: true, ...page });
+  } catch (error) {
+    if (error instanceof AppError && error.status === 400) {
+      return res.status(400).json({ message: error.message, success: false });
+    }
     return res.status(500).json({
       message: "Failed to load transaction history",
       success: false,
@@ -556,14 +618,10 @@ export async function getTransactionById(req: Request, res: Response) {
 
     const transaction = await transactionModel
       .findOne(query)
-      .populate({
-        path: "fromAccount",
-        select: "assignedAccountNumber branch systemAccount user",
-      })
-      .populate({
-        path: "toAccount",
-        select: "assignedAccountNumber branch systemAccount user",
-      });
+      .select("-__v")
+      .populate({ path: "fromAccount", select: HISTORY_ACCOUNT_FIELDS })
+      .populate({ path: "toAccount", select: HISTORY_ACCOUNT_FIELDS })
+      .lean();
 
     if (!transaction) {
       return res.status(404).json({ message: "Transaction not found", success: false });

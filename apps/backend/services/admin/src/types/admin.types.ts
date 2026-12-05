@@ -1,28 +1,17 @@
 import type { Document } from "mongoose";
+import { UserRole, type AuthUser } from "@nexus/common";
 
-export const UserRole = {
-  USER: "user",
-  EMPLOYEE: "employee",
-  MANAGER: "manager",
-} as const;
+export { UserRole };
 
-export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+/** Access-token claims; Express.Request.user is declared by @nexus/common. */
+export type TokenPayload = AuthUser;
 
-export interface TokenPayload {
-  id: string;
-  role: UserRole;
-}
-
-declare global {
-  namespace Express {
-    interface Request {
-      user?: TokenPayload;
-      rawAccessToken?: string;
-    }
-  }
-}
-
-export interface AdminEventMessage {
+/**
+ * Message shapes of the pre-envelope queues (admin.audit, admin.tasks). Only
+ * read while draining those queues; new messages use the versioned event
+ * envelope from @nexus/common.
+ */
+export interface LegacyAdminEventMessage {
   event: string;
   actorId: string;
   actorRole: UserRole;
@@ -31,22 +20,22 @@ export interface AdminEventMessage {
   timestamp: string;
 }
 
-export type AdminTaskType =
-  | "CREATE_EMPLOYEE"
-  | "APPROVE_ACCOUNT"
-  | "REJECT_ACCOUNT";
-
 export interface AdminTaskMessage {
-  taskType: AdminTaskType;
+  taskType: "APPROVE_ACCOUNT" | "REJECT_ACCOUNT";
   actorId: string;
   actorRole: UserRole;
-  accessToken: string;
   payload: Record<string, unknown>;
   createdAt: string;
 }
 
 export interface IAuditLog {
   event: string;
+  /** Envelope id; unique, absent on rows written before Phase B. */
+  eventId?: string;
+  eventVersion?: number;
+  producer?: string;
+  correlationId?: string;
+  occurredAt?: Date;
   actorId: string;
   actorRole: string;
   targetId?: string;

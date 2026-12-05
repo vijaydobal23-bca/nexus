@@ -1,4 +1,5 @@
 import mongoose, { ClientSession } from "mongoose";
+import { CacheKeys, CacheTtl, cache } from "@nexus/common";
 import { IAccountDocument, IAccountModel } from "../types/account.types.js";
 
 const accountSchema = new mongoose.Schema<IAccountDocument, IAccountModel>(
@@ -7,7 +8,7 @@ const accountSchema = new mongoose.Schema<IAccountDocument, IAccountModel>(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       required: [true, "User ID is required"],
-      index: true,
+      // Indexed by { user: 1, status: 1 } below (user is its prefix).
     },
 
     picture: {
@@ -21,7 +22,6 @@ const accountSchema = new mongoose.Schema<IAccountDocument, IAccountModel>(
       unique: true,
       sparse: true,
       trim: true,
-      index: true,
     },
 
     accountType: {
@@ -67,6 +67,15 @@ const accountSchema = new mongoose.Schema<IAccountDocument, IAccountModel>(
       type: Date,
     },
 
+    // Admin who rejected the request (approvedBy is no longer reused for this)
+    rejectedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+    },
+
+    rejectedAt: {
+      type: Date,
+    },
+
     rejectionReason: {
       type: String,
       trim: true,
@@ -83,15 +92,32 @@ const accountSchema = new mongoose.Schema<IAccountDocument, IAccountModel>(
 
 // Account lookup indexes
 accountSchema.index({ user: 1, status: 1 });
+// Staff request queue: filter by status, newest first, paged.
+accountSchema.index({ status: 1, createdAt: -1 });
+// "ALL" request list (no status filter), newest first.
+accountSchema.index({ createdAt: -1 });
 
-// Calculate balance using ledger entries
-accountSchema.methods.getBalance = async function (
+/**
+ * Display balance, cached in Redis. The transaction service deletes the key
+ * right after every posting commits; the TTL is only a safety net. Money
+ * decisions never use this: they read the ledger inside their own transaction.
+ */
+export function cachedBalance(accountId: mongoose.Types.ObjectId | string): Promise<number> {
+  const id = String(accountId);
+  return cache.wrap("balance", CacheKeys.balance(id), CacheTtl.balance, () =>
+    ledgerBalance(new mongoose.Types.ObjectId(id))
+  );
+}
+
+// Balance from the ledger. Covered by the ledger's { account, type, amount } index.
+export async function ledgerBalance(
+  accountId: mongoose.Types.ObjectId,
   session: ClientSession | null = null
 ): Promise<number> {
   const pipeline = [
     {
       $match: {
-        account: this._id,
+        account: accountId,
       },
     },
     {
@@ -128,6 +154,11 @@ accountSchema.methods.getBalance = async function (
       (balanceData[0].totalCredit - balanceData[0].totalDebit) * 100
     ) / 100
   );
+}
+
+// Uncached balance from the ledger (kept for callers that need a fresh read).
+accountSchema.methods.getBalance = function (session: ClientSession | null = null): Promise<number> {
+  return ledgerBalance(this._id, session);
 };
 
 // Find account by MongoDB ID, User ID or assigned bank account number

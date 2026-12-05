@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { ArrowDownToLine } from "lucide-react";
 import { PanelCard } from "../../components/StatusPill";
 import { adminApi } from "../../services/admin.api";
-import { formatINR, generateIdempotencyKey, getErrorMessage } from "../../utils/format";
+import { useIdempotencyKey } from "../../hooks/useIdempotencyKey";
+import { formatINR, getErrorMessage } from "../../utils/format";
 
 export function CashDepositPanel({ onDeposited }: { onDeposited?: () => Promise<void> }) {
   const [toAccount, setToAccount] = useState("");
@@ -11,16 +12,18 @@ export function CashDepositPanel({ onDeposited }: { onDeposited?: () => Promise<
   const [cashConfirmed, setCashConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const idempotency = useIdempotencyKey("DEP", [toAccount.trim(), amount, note]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setResult(null);
     try {
       const res = await adminApi.depositCash({
-        toAccount,
+        toAccount: toAccount.trim(),
         amount: Number(amount),
-        idempotencyKey: generateIdempotencyKey("DEP"),
+        idempotencyKey: idempotency.getKey(),
         cashConfirmed,
         note: note || undefined,
       });
@@ -28,10 +31,12 @@ export function CashDepositPanel({ onDeposited }: { onDeposited?: () => Promise<
         type: "ok",
         text: `${res.message}. New account balance: ${formatINR(res.balance)}`,
       });
+      idempotency.settle();
       setAmount("");
       setCashConfirmed(false);
       if (onDeposited) await onDeposited();
     } catch (err) {
+      idempotency.settle(err);
       setResult({ type: "err", text: getErrorMessage(err, "Cash deposit failed") });
     } finally {
       setSubmitting(false);

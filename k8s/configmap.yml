@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus-config
+  namespace: nexus
+data:
+  API_GATEWAY_PORT: "3000"
+  AUTH_PORT: "3001"
+  ACCOUNT_PORT: "3002"
+  TRANSACTION_PORT: "3003"
+  ADMIN_PORT: "3005"
+  AUTH_SERVICE_URL: "http://auth-service:3001"
+  ACCOUNT_SERVICE_URL: "http://account-service:3002"
+  TRANSACTION_SERVICE_URL: "http://transaction-service:3003"
+  LEDGER_SERVICE_URL: "http://ledger-service:3004"
+  ADMIN_SERVICE_URL: "http://admin-service:3005"
+  RABBITMQ_URL: "amqp://rabbitmq:5672"
+  # Use cluster DNS for MongoDB SRV lookups (the services default to public
+  # resolvers for local development; see src/config/db.ts).
+  DNS_SERVERS: "system"
+  # Graceful shutdown: after SIGTERM, readiness turns 503 and the pod keeps
+  # serving this long so endpoints are removed before connections close.
+  # Delay + 20s drain must stay below terminationGracePeriodSeconds (30s).
+  SHUTDOWN_DELAY_MS: "5000"
+  LOG_LEVEL: "info"

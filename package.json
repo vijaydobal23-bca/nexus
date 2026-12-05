@@ -1,0 +1,18 @@
+{
+  "name": "nexus",
+  "private": true,
+  "description": "Nexus Bank monorepo (backend services and shared packages)",
+  "workspaces": [
+    "packages/*",
+    "apps/backend/api-gateway",
+    "apps/backend/services/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspace=@nexus/common",
+    "test:integration": "npm run test:integration --workspace=@nexus/common"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
