@@ -60,7 +60,7 @@ React.js, Node.js, Express.js, MongoDB, LangChain, AI Agents, Gemini, Mistral
 ## EXPERIENCE
 
 ### MERN Stack Intern — Aarsh AI Technologies
-
+ 
 45-Day Internship
 
 - Developed frontend and backend features for an Online Voting System using the MERN stack.
