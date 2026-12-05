@@ -119,3 +119,6 @@ Once both show 0 messages in the management UI, delete them.
   `messaging_consumed_total{queue,outcome}` (ack, retry, dead_letter, duplicate, dropped),
   `messaging_handler_duration_seconds`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`.
   Alert on DLQ depth > 0 and on the oldest pending outbox event older than a few minutes (Phase I).
+# Legacy documentation pointer
+
+Use [RABBITMQ.md](RABBITMQ.md) for the current RabbitMQ topology, contracts, retry/DLQ behavior, outbox, inbox, and migration notes.

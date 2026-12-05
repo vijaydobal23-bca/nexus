@@ -1,0 +1,13 @@
+flowchart LR
+  Producer[Transaction/admin service] --> Outbox[(outbox_events)]
+  Outbox -->|lease + publisher confirm| Exchange[nexus.events topic]
+  Exchange -->|#| Audit[nexus.admin.audit]
+  Exchange -->|admin.task.#| Tasks[nexus.admin.tasks]
+  Audit -->|success| InboxAudit[(Inbox + AuditLog transaction)]
+  Tasks -->|success| Account[Account service]
+  Audit -->|retry| AuditRetry[Audit retry TTL 10s]
+  Tasks -->|retry| TaskRetry[Task retry TTL 10s]
+  AuditRetry --> Audit
+  TaskRetry --> Tasks
+  Audit -->|poison/exhausted| AuditDLQ[Audit DLQ]
+  Tasks -->|poison/exhausted| TaskDLQ[Task DLQ]

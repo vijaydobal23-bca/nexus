@@ -1,0 +1,28 @@
+sequenceDiagram
+  participant U as Customer or staff
+  participant G as API gateway
+  participant T as transaction-service
+  participant M as MongoDB session
+  participant O as Outbox relay
+  participant Q as RabbitMQ
+  U->>G: POST transfer/deposit with idempotencyKey
+  G->>T: Authenticated JSON request
+  T->>M: Resolve accounts and check existing key
+  alt duplicate key
+    T-->>U: Existing transaction and duplicate=true
+  else new intent
+    T->>M: Start transaction and lock account document
+    T->>M: Read fresh ledger balance
+    alt invalid/insufficient/inactive
+      T->>M: Abort transaction
+      T-->>U: 4xx plus failed attempt where applicable
+    else valid
+      T->>M: Write debit and credit ledger rows
+      T->>M: Write COMPLETED transaction
+      T->>M: Write event to outbox in same session
+      T->>M: Commit
+      T->>O: Kick relay and invalidate Redis display/history keys
+      O->>Q: Confirmed persistent event publish
+      T-->>U: Success response
+    end
+  end

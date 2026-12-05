@@ -1,0 +1,42 @@
+flowchart TB
+  C[Clients] --> G[API gateway]
+  G -->|proxy /api/auth| A[Auth service]
+  G -->|proxy /api/account| AC[Account service]
+  G -->|proxy /api/transaction| T[Transaction service]
+  G -->|proxy /api/admin| AD[Admin service]
+  AD -->|Axios + forwarded JWT| A
+  AD -->|Axios + forwarded JWT| AC
+  AD -->|Axios + forwarded JWT| T
+  T -->|transaction.completed| E[nexus.events exchange]
+  AD -->|admin audit/task events| E
+  E -->|#| AQ[nexus.admin.audit]
+  E -->|admin.task.#| TQ[nexus.admin.tasks]
+  TQ -->|HTTP decision| AC
+  AQ --> AL[AuditLog + Inbox]
+*** Add File: C:\Users\stark\OneDrive\Desktop\Nexus\docs\diagrams\transaction_lifecycle.mmd
+sequenceDiagram
+  participant C as Customer
+  participant T as transaction-service
+  participant DB as Mongo session
+  participant O as Outbox
+  participant R as Redis
+  C->>T: transfer(toAccount, amount, idempotencyKey)
+  T->>DB: Resolve accounts and existing key
+  alt existing key
+    T-->>C: Existing status, duplicate=true
+  else new key
+    T->>DB: Start transaction + sender write lock
+    T->>DB: Fresh ledger balance aggregation
+    alt insufficient
+      T->>DB: Abort; record FAILED attempt
+      T-->>C: 400
+    else sufficient
+      T->>DB: Debit ledger row
+      T->>DB: Credit ledger row
+      T->>DB: COMPLETED transaction
+      T->>O: transaction.completed in same session
+      T->>DB: Commit
+      T->>R: Delete balance keys + bump history versions
+      T-->>C: 200 completed
+    end
+  end

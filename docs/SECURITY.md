@@ -77,3 +77,6 @@ middleware in the route file (`router.use(authenticate)` / `authorize(...)`).
 - Rotate the credentials that were shared in chat or stored in local `.env` files (Atlas, CloudAMQP, Redis Cloud, JWT secrets).
 - RabbitMQ still uses the image's default user inside the cluster.
 - NetworkPolicies need a CNI that enforces them; check with your cluster (Docker Desktop's kind CNI may ignore them).
+# Legacy documentation pointer
+
+Use [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the current security audit, including implemented controls, partial controls, missing controls, and recommendations.

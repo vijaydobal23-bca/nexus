@@ -1,0 +1,22 @@
+flowchart LR
+  Browser[Customer / employee browser] --> Web[Frontend nginx]
+  Web --> Gateway[api-gateway :3000]
+  Gateway --> Auth[auth-service :3001]
+  Gateway --> Account[account-service :3002]
+  Gateway --> Txn[transaction-service :3003]
+  Gateway --> Admin[admin-service :3005]
+  Admin --> Auth
+  Admin --> Account
+  Admin --> Txn
+  Auth --> AuthDB[(Auth MongoDB)]
+  Account --> AccountDB[(Account MongoDB)]
+  Txn --> TxnDB[(Transaction MongoDB)]
+  Admin --> AdminDB[(Admin MongoDB)]
+  Gateway -.-> Redis[(Redis)]
+  Auth -.-> Redis
+  Account -.-> Redis
+  Txn -.-> Redis
+  Admin -.-> Redis
+  Txn --> Rabbit[(RabbitMQ)]
+  Admin --> Rabbit
+  Rabbit --> Admin

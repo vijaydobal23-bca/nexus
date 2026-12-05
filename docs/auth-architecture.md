@@ -56,3 +56,6 @@ auth-service/
 ├── Dockerfile
 ├── package.json
 └── tsconfig.json
+# Legacy documentation pointer
+
+The repository was reorganized after this file was written. Use [AUTHENTICATION.md](AUTHENTICATION.md) for the verified authentication and authorization analysis and [MICROSERVICES.md](MICROSERVICES.md) for the current repository map.

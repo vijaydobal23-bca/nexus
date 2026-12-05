@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant B as Browser
+  participant G as Gateway
+  participant A as Auth service
+  participant DB as User MongoDB
+  B->>G: POST /api/auth/login
+  G->>A: Public JSON proxy
+  A->>DB: Load user + hashed password
+  A->>A: bcrypt compare + lockout check
+  A->>DB: Store SHA-256 refresh hash
+  A-->>B: httpOnly access/refresh cookies
+  B->>G: Protected request with cookie
+  G->>G: Verify access JWT + coarse role
+  G->>A: Forward request
+  A->>A: Verify JWT + exact role/ownership
+  A-->>B: Response + correlation ID
+  B->>G: POST /api/auth/refresh
+  G->>A: Refresh cookie
+  A->>DB: Compare stored refresh hash
+  A-->>B: Rotated cookies

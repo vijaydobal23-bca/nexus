@@ -1,0 +1,11 @@
+flowchart TD
+  Request[Read request] --> Ready{Redis ready?}
+  Ready -- no --> Mongo[Load MongoDB]
+  Ready -- yes --> Hit{Cache hit?}
+  Hit -- yes --> Response[Return response]
+  Hit -- no --> Mongo
+  Mongo --> Set[Set JSON value with TTL]
+  Set --> Response
+  Write[Account change / posting] --> Invalidate[Delete key or bump namespace]
+  Invalidate --> Next[Future read misses or uses new version]
+  RedisFailure[Redis error] --> Mongo

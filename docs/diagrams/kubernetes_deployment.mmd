@@ -1,0 +1,31 @@
+flowchart TB
+  Internet --> Ingress[ingress-nginx]
+  Ingress --> Customer[customer-app Service]
+  Ingress --> Employee[employee-app Service]
+  Ingress --> Gateway[api-gateway Service]
+  Customer --> CustomerPods[customer-app Pods x2..5]
+  Employee --> EmployeePods[employee-app Pods x2..5]
+  Gateway --> GatewayPods[api-gateway Pods x2..6]
+  GatewayPods --> Auth[auth Service / Pods]
+  GatewayPods --> Account[account Service / Pods]
+  GatewayPods --> Txn[transaction Service / Pods]
+  GatewayPods --> Admin[admin Service / Pods]
+  Admin --> Auth
+  Admin --> Account
+  Admin --> Txn
+  Auth --> MongoA[(MongoDB Atlas)]
+  Account --> MongoC[(MongoDB Atlas)]
+  Txn --> MongoT[(MongoDB Atlas replica set)]
+  Admin --> MongoD[(MongoDB Atlas)]
+  GatewayPods --> Redis[Redis 1 pod]
+  Auth --> Redis
+  Account --> Redis
+  Txn --> Redis
+  Admin --> Redis
+  Txn --> Rabbit[RabbitMQ 1 pod]
+  Admin --> Rabbit
+  HPA[CPU/memory HPAs] -.-> GatewayPods
+  HPA -.-> Auth
+  HPA -.-> Account
+  HPA -.-> Txn
+  HPA -.-> Admin
