@@ -48,4 +48,4 @@ No throughput, latency, cache-hit, concurrency, or 10,000-user result is claimed
 
 ## Diagrams
 
-Mermaid source files are in [diagrams/](diagrams/). They intentionally use the service and infrastructure names present in `apps/`, `packages/`, and `k8s/`.
+Mermaid source files are in [diagrams/](diagrams/). They intentionally use the service and infrastructure names present in `apps/`, `packages/`, and `k8s/`
