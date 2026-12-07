@@ -90,4 +90,4 @@ CGPA: 8.55/10 | 2024–2027 (Expected)
 
 ## INTERVIEW DISCUSSION POINTS
 
-Explain that Nexus Bank uses local MongoDB transaction atomicity for ledger posting and outbox persistence, while RabbitMQ provides at-least-once delivery with consumer deduplication. Redis is fail-open and display-only for balances. The project has scaling configuration but no measured evidence for 10,000 concurrent users, and withdrawal/reversal workflows remain future work.
+Explain that Nexus Bank uses local MongoDB transaction atomicity for ledger posting and outbox persistence, while RabbitMQ provides at-least-once delivery with consumer deduplication. Redis is fail-open and display-only for balances. The project has scaling configuration but no measured evidence for 10,000 concurrent users, and withdrawal/reversal workflows remain future work. 
